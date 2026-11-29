@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+local.properties
+*.jks
+*.keystore
+*.pem
+*.key
+.gradle/
+.idea/
+**/build/
+__pycache__/
+.pytest_cache/
+.venv/
+*.apk
+*.aab
+.DS_Store
