@@ -41,7 +41,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
 
     private fun reconcile(snapshot:Snapshot) {
         val fresh=confirmed!=null && snapshot.updated==confirmed
-        mutable.update { it.copy(snapshot=snapshot,link=if(fresh) Link.Online else it.link,
+        mutable.update { it.copy(snapshot=snapshot,link=if(fresh) Link.Online else if(it.link==Link.Online) Link.Loading else it.link,
             stale=!fresh || System.currentTimeMillis()-(snapshot.updated ?: 0L)>60000) }
     }
 
@@ -66,6 +66,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
             }
         }
         request=viewModelScope.launch {
+            if(ticket!=generation) return@launch
             try {
                 val version=repository.refresh(key)
                 if(ticket!=generation) return@launch

@@ -1,5 +1,6 @@
 package dev.pulse.app
 
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
@@ -34,9 +35,10 @@ class PulseViewModelTest {
     }
     @Test fun delayedCommitAndWindowSwitch()=runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        lateinit var vm:PulseViewModel
         try {
             val repo=Repo()
-            val vm=PulseViewModel(repo,{true},errorDispatcher=StandardTestDispatcher(testScheduler))
+            vm=PulseViewModel(repo,{true},errorDispatcher=StandardTestDispatcher(testScheduler))
             runCurrent();advanceTimeBy(11);runCurrent()
             assertEquals(Link.Loading,vm.state.value.link)
             assertEquals("short",vm.state.value.nodes.single().name)
@@ -58,14 +60,31 @@ class PulseViewModelTest {
             repo.readError=false;repo.networkError=false
             vm.retry();advanceTimeBy(11);runCurrent()
             assertEquals(Link.Online,vm.state.value.link)
-        } finally { Dispatchers.resetMain() }
+        } finally { vm.viewModelScope.cancel(); runCurrent(); Dispatchers.resetMain() }
     }
 
+    @Test fun offlineCacheSupportsSearchAndInvalidRegistration()=runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        lateinit var vm:PulseViewModel
+        try {
+            val repo=Repo().apply { networkError=true }
+            vm=PulseViewModel(repo,{false})
+            advanceTimeBy(11);runCurrent()
+            assertEquals(Link.Offline,vm.state.value.link)
+            vm.search(" SHORT ");vm.filter(ServerStatus.UP)
+            assertEquals("short",vm.state.value.visibleNodes.single().name)
+            vm.filter(ServerStatus.DOWN)
+            assertTrue(vm.state.value.visibleNodes.isEmpty())
+            vm.register("https://invalid")
+            assertEquals(Registration.Error(R.string.invalid_target),vm.state.value.registration)
+        } finally { vm.viewModelScope.cancel(); runCurrent(); Dispatchers.resetMain() }
+    }
     @Test fun interruptedRegistrationCanRetryAndSuccessRequiresConfirmation()=runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        lateinit var vm:PulseViewModel
         try {
             val repo=Repo()
-            val vm=PulseViewModel(repo,{true},errorDispatcher=StandardTestDispatcher(testScheduler))
+            vm=PulseViewModel(repo,{true},errorDispatcher=StandardTestDispatcher(testScheduler))
             vm.register("node")
             assertTrue(vm.state.value.registration is Registration.Pending)
             vm.dismissRegistration();advanceTimeBy(30);runCurrent()
@@ -78,6 +97,6 @@ class PulseViewModelTest {
             assertTrue(vm.state.value.registration is Registration.Pending)
             advanceTimeBy(21);runCurrent()
             assertEquals(Registration.Success("node"),vm.state.value.registration)
-        } finally { Dispatchers.resetMain() }
+        } finally { vm.viewModelScope.cancel(); runCurrent(); Dispatchers.resetMain() }
     }
 }
