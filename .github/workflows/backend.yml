@@ -10,7 +10,7 @@ jobs:
         working-directory: infrastructure
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose --env-file .env.example up --build --wait --wait-timeout 90
-      - run: python3 -m unittest discover -s ../backend/tests -v
+      - run: docker compose --env-file .env.example up --build --wait --wait-timeout 90 backend
+      - run: docker compose --profile test run --build --rm tests
       - if: always()
-        run: docker compose --env-file .env.example down
+        run: docker compose --profile test down

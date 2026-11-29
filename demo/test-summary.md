@@ -10,3 +10,6 @@ GitHub Actions, ca6b4f3, Ubuntu 24.04 и Temurin 17. После исправле
 ## P02 — 29.11.2026
 
 Windows, Docker Engine 29.5.3. Проверка compose config прошла. Команда docker compose -p pulse-p02-check -f infrastructure/compose.yaml --env-file infrastructure/.env.example up --build --wait собрала образ и дождалась healthy. Запрос с Windows к http://127.0.0.1:8000/health вернул status=ok. Команда python на хосте оказалась псевдонимом WindowsApps, поэтому два HTTP-теста из backend/tests/test_contract.py выполнены интерпретатором Python 3.12 контейнера через docker exec. Оба прошли: ответ сервиса и схема ответа в /openapi.json. Стенд остановлен через compose down.
+## P02 после ревью — 29.11.2026
+
+Windows, Linux-контейнеры Docker, Python 3.12.10 и Pytest 8.3.5. Из infrastructure выполнены docker compose -p pulse-p02-check --profile test build --no-cache и docker compose -p pulse-p02-check --env-file .env.example up --wait backend. Оба образа собрались, healthcheck прошёл. Запрос с хоста на /health вернул ok. Команда docker compose -p pulse-p02-check --profile test run --rm tests: 19 passed, одно предупреждение Starlette об устаревшем псевдониме AnyIO в TestClient. Две исходные проверки обращались к работающему сервису по HTTP; дополнительные тесты проверяли модели, схему OpenAPI и обработку запросов. После проверки выполнен compose down.

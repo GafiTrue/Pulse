@@ -1,8 +1,15 @@
-FROM python:3.12.10-slim
+FROM python:3.12.10-slim AS runtime
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py .
+COPY app/ app/
 USER 65534:65534
 EXPOSE 8000
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
+FROM runtime AS test
+USER root
+RUN pip install --no-cache-dir pytest==8.3.5 httpx==0.28.1
+COPY tests/ tests/
+USER 65534:65534
+ENTRYPOINT ["python", "-m", "pytest", "-p", "no:cacheprovider"]

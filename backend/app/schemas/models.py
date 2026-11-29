@@ -1,0 +1,116 @@
+import re
+from datetime import datetime, timezone
+from enum import StrEnum
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+
+TargetId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
+Window = Literal["15m", "1h"]
+IncidentStatus = Literal["active", "resolved"]
+
+
+def utc_timestamp(value):
+    if isinstance(value, str) and re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})", value
+    ):
+        value = datetime.fromisoformat(value)
+    if not isinstance(value, datetime) or value.utcoffset() is None:
+        raise ValueError("Expected ISO 8601 timestamp with timezone")
+    return value.astimezone(timezone.utc)
+
+
+Timestamp = Annotated[datetime, BeforeValidator(utc_timestamp)]
+
+
+class Contract(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class Health(Contract):
+    status: Literal["ok"]
+
+
+class ServerStatus(StrEnum):
+    up = "up"
+    down = "down"
+    unknown = "unknown"
+
+
+class ServerInput(Contract):
+    target_id: TargetId
+
+
+class Server(Contract):
+    id: TargetId
+    status: ServerStatus
+
+
+class MetricPoint(Contract):
+    timestamp: Timestamp
+    value: Annotated[float, Field(strict=True, ge=0)] | None
+    unit: Literal["%", "bytes/s", "seconds"]
+
+
+class MetricSeries(Contract):
+    metric: Literal["cpu", "ram", "disk", "network", "uptime"]
+    points: list[MetricPoint]
+
+    @model_validator(mode="after")
+    def check_units(self):
+        unit = {"network": "bytes/s", "uptime": "seconds"}.get(self.metric, "%")
+        for point in self.points:
+            if point.unit != unit or (unit == "%" and point.value is not None and point.value > 100):
+                raise ValueError("Invalid unit or measurement for metric")
+        return self
+
+
+class MetricsResponse(Contract):
+    server_id: TargetId
+    window: Window
+    series: list[MetricSeries]
+
+
+class IncidentSeverity(StrEnum):
+    info = "info"
+    warning = "warning"
+    critical = "critical"
+
+
+class Incident(Contract):
+    id: UUID
+    server_id: TargetId
+    severity: IncidentSeverity
+    status: IncidentStatus
+    started_at: Timestamp
+    resolved_at: Timestamp | None = None
+    acknowledged: bool = False
+
+    @model_validator(mode="after")
+    def check_resolution(self):
+        if (self.status == "resolved") != (self.resolved_at is not None):
+            raise ValueError("Resolution time must match incident status")
+        if self.resolved_at and self.resolved_at < self.started_at:
+            raise ValueError("Resolution precedes start")
+        return self
+
+
+class Hypothesis(Contract):
+    summary: str
+    evidence: Annotated[list[str], Field(min_length=1)]
+    uncertainty: str
+
+
+class DiagnosticResponse(Contract):
+    mode: Literal["live", "fixture"]
+    generated_at: Timestamp
+    hypotheses: list[Hypothesis]
+    checks: list[str]
+    limitations: list[str]
+
+
+class ErrorResponse(Contract):
+    code: str
+    message: str
+    request_id: UUID

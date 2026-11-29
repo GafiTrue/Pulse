@@ -7,7 +7,8 @@ from urllib.request import urlopen
 class ContractTest(unittest.TestCase):
     def get_json(self, path):
         port = os.environ.get("PULSE_PORT", "8000")
-        with urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+        base_url = os.environ.get("PULSE_TEST_URL", f"http://127.0.0.1:{port}")
+        with urlopen(f"{base_url}{path}", timeout=5) as response:
             self.assertEqual(response.status, 200)
             return json.load(response)
 
