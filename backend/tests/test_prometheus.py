@@ -1,4 +1,4 @@
-from urllib.error import URLError
+import httpx
 
 import pytest
 from fastapi import HTTPException
@@ -33,20 +33,66 @@ def test_status_and_registration(monkeypatch, tmp_path):
 
 
 def test_prometheus_failure(monkeypatch):
-    def offline(*args, **kwargs):
-        raise URLError("offline")
-    monkeypatch.setattr(prom, "urlopen", offline)
+    async def offline(*args, **kwargs):
+        raise httpx.ConnectError("offline")
+    monkeypatch.setattr(prom.Prometheus, "fetch", offline)
     with pytest.raises(HTTPException) as error:
         client().query("up")
     assert error.value.status_code == 503
 
 
 def test_api_timeout_has_request_id(monkeypatch):
-    def timeout(*args, **kwargs):
+    async def timeout(*args, **kwargs):
         raise TimeoutError("private upstream detail")
-    monkeypatch.setattr(prom, "urlopen", timeout)
+    monkeypatch.setattr(prom.Prometheus, "fetch", timeout)
     response = TestClient(app).get("/v1/servers")
     assert response.status_code == 503
     assert response.json()["code"] == "prometheus_unavailable"
     assert response.json()["request_id"] == response.headers["X-Request-ID"]
     assert "private" not in response.text
+
+
+@pytest.mark.parametrize("row", [
+    None, {}, {"metric": [], "value": [1, "0"]},
+    {"metric": {"target_id": "a"}, "value": []},
+    {"metric": {"target_id": "a"}, "value": [True, "0"]},
+    {"metric": {"target_id": "a"}, "value": [1, {}]},
+])
+def test_malformed_vector_returns_controlled_error(monkeypatch, row):
+    async def malformed(*args):
+        return {"status": "success", "data": {"resultType": "vector", "result": [row]}}
+    monkeypatch.setattr(prom.Prometheus, "fetch", malformed)
+    response = TestClient(app).get("/v1/servers")
+    assert response.status_code == 503
+    assert response.json()["request_id"] == response.headers["X-Request-ID"]
+
+
+@pytest.mark.parametrize("values", [None, {}, [None], [[0]], [["bad", "1"]]])
+def test_malformed_matrix(monkeypatch, values):
+    async def malformed(*args):
+        row = {"metric": {"target_id": "a", "__name__": "pulse:cpu"}, "values": values}
+        return {"status": "success", "data": {"resultType": "matrix", "result": [row]}}
+    monkeypatch.setattr(prom.Prometheus, "fetch", malformed)
+    with pytest.raises(HTTPException) as error:
+        client().metrics("a", "15m")
+    assert error.value.status_code == 503
+
+
+def test_one_query_for_all_series_when_target_down(monkeypatch):
+    calls = []
+    async def down(self, endpoint, params):
+        calls.append(endpoint)
+        row = {"metric": {"target_id": "a", "__name__": "pulse:availability"},
+               "values": [[params["end"], "0"]]}
+        return {"status": "success", "data": {"resultType": "matrix", "result": [row]}}
+    monkeypatch.setattr(prom.Prometheus, "fetch", down)
+    rows = client().metrics("a", "1h").series
+    assert calls == ["query_range"]
+    assert all(len(row.points) == 121 for row in rows)
+    assert rows[-1].points[-1].value == 0
+    assert all(p.value is None for row in rows[:-1] for p in row.points)
+
+
+def test_percentage_boundaries():
+    points = prom.series("ram", [{"values": [[0, "0"], [30, "100"], [60, "100.01"]]}], 0, 60).points
+    assert [point.value for point in points] == [0, 100, None]

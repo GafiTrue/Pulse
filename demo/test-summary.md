@@ -20,3 +20,7 @@ Docker Desktop, Linux-контейнеры, Prometheus 3.5.0, Node Exporter 1.9.
 docker compose -p pulse-p03 up --build --wait backend node-exporter: три healthy-сервиса. docker compose -p pulse-p03 --profile test run --build --rm tests: 24 passed, 1 предупреждение Starlette TestClient. Интеграционный тест прочитал шесть реальных рядов для 15m и проверил 121 точку на ряд для 1h. В новой базе часть интервала закономерно пустая.
 
 Пример через API в 17:04:00 UTC: CPU 40.31%, RAM 31.31%, наиболее заполненная ФС 7.93%, сеть 804.04 bytes/s, uptime 1097.98 seconds, availability 1. После docker compose -p pulse-p03 stop node-exporter список серверов вернул down. Затем выполнен compose down. Снимок относится к Linux-среде Docker Desktop.
+
+## P03 после ревью 6104284213 — 29.11.2026
+
+В Docker выполнены promtool check config /etc/prometheus/prometheus.yml (10 правил) и promtool test rules /etc/prometheus/rules-test.yml (SUCCESS). Проверены пороги, выдержка, severity, аннотации и снятие ресурсных алертов при потере цели. После docker compose -p pulse-review up --build --wait backend node-exporter команда docker compose -p pulse-review --profile test run --build --rm tests дала 37 passed за 10.55 с. Осталось одно предупреждение Starlette TestClient об AnyIO. Включены реальные шесть рядов, отрицательные тесты вложенных vector/matrix, значения 0/100, разрывы сетки при down и проверка одного range-запроса на окно.
