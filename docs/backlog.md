@@ -1,18 +1,18 @@
 # Backlog (предлагаемые GitHub Issues)
-Владелец задач — предварительно; согласовать с Асмар. Работать через ветки и PR. Номера P01–P12 — локальные идентификаторы, не созданные GitHub Issues.
+Николай Саушкин отвечает за всю техническую реализацию. Работа ведётся через ветки и PR. P01 соответствует GitHub Issue #1.
 
 | ID | Задача | Ответственный | Срок | Зависимости |
 |---|---|---|---|---|
-| P01 | Android scaffold, Gradle wrapper, Compose navigation, CI skeleton | Вместе | 2 дек | — |
+| P01 | Android scaffold, Gradle wrapper, Compose navigation, CI skeleton | Николай | 2 дек | — |
 | P02 | FastAPI + OpenAPI contracts + Docker Compose | Николай | 4 дек | P01 |
 | P03 | Prometheus, node exporter, queries, alert rules | Николай | 6 дек | P02 |
-| P04 | Dashboard + servers UI, loading/error/empty | Асмар | 6 дек | P01, P02 |
-| P05 | Retrofit, repository, Room offline + retry | Асмар | 9 дек | P02, P04 |
-| P06 | Metrics detail, графики и units | Асмар | 11 дек | P03, P05 |
+| P04 | Dashboard + servers UI, loading/error/empty | Николай | 6 дек | P01, P02 |
+| P05 | Retrofit, repository, Room offline + retry | Николай | 9 дек | P02, P04 |
+| P06 | Metrics detail, графики и units | Николай | 11 дек | P03, P05 |
 | P07 | Alertmanager webhook, incident store, mobile incident screen | Николай | 11 дек | P03, P05 |
 | P08 | LLM adapter, redaction, schema, timeout, diagnosis screen | Николай | 14 дек | P07 |
-| P09 | Unit/integration/UI tests и CI | Вместе | 16 дек | P05–P08 |
-| P10 | Безопасность и проверка чистого запуска | Вместе | 17 дек | P09 |
+| P09 | Unit/integration/UI tests и CI | Николай | 16 дек | P05–P08 |
+| P10 | Безопасность и проверка чистого запуска | Николай | 17 дек | P09 |
 | P11 | Ручная приёмка, скриншоты, результаты, README/ADR/AI журнал | Вместе | 19 дек | P10 |
 | P12 | Репетиция защиты, тег exam-v1.0 и доступ преподавателя | Вместе | 20 дек | P11 |
 
