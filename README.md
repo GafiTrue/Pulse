@@ -4,7 +4,7 @@
 
 Pulse — нативное Android-приложение для DevOps/SRE: просмотр состояния серверов, метрик и инцидентов, контекстная ИИ-диагностика и кеширование данных.
 
-**Статус:** проектирование; приложение, сборка и тесты ещё не реализованы. Не считать описанные ниже функции готовыми.
+**Статус:** P01 — Android-приложение с навигацией Dashboard / Servers / Incidents. Экраны показывают состояние до подключения мониторинга.
 
 ## Основной сценарий
 Инженер открывает список серверов, выбирает проблемный сервер, изучает метрики и инцидент, запрашивает ИИ-анализ и получает гипотезы с проверяемыми рекомендациями. При потере сети отображаются последние сохранённые данные с отметкой времени.
@@ -13,7 +13,9 @@ Pulse — нативное Android-приложение для DevOps/SRE: пр�
 Android (Kotlin, Jetpack Compose), JDK 17, minSdk 26 (предварительно), FastAPI, Prometheus, Node Exporter, Alertmanager, PostgreSQL, Docker Compose. Точные версии и проверенный образ эмулятора фиксируются при первом работающем запуске.
 
 ## Запуск и тестирование
-Планируемые команды после реализации: `docker compose -f infrastructure/compose.yaml up --build -d`, `cd android && ./gradlew assembleDebug testDebugUnitTest`, `./gradlew connectedDebugAndroidTest`, `cd backend && python -m pytest`. Сейчас команды не проверены: исходники будут добавлены по задачам. Эмулятор использует 10.0.2.2 для доступа к локальному backend; локальный HTTP допускается только в debug-конфигурации. Release — HTTPS.
+Для P01 установите JDK 17, Android SDK Platform 34 и Build Tools 34.0.0. Укажите JAVA_HOME и ANDROID_HOME. Используются Gradle 8.7, AGP 8.5.2, Kotlin 1.9.24, Compose Compiler 1.5.14 и Compose BOM 2024.06.00.
+
+Из каталога android выполните ./gradlew clean testDebugUnitTest assembleDebug (Windows — .\gradlew.bat clean testDebugUnitTest assembleDebug). APK появится в app/build/outputs/apk/debug/app-debug.apk. Для запуска на подключённом устройстве API 26+ выполните задачу installDebug и откройте Pulse.
 
 ## Документация
 - [Техническое задание](docs/specification.md)
