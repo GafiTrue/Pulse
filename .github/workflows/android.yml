@@ -21,3 +21,21 @@ jobs:
           name: pulse-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Capture both themes and exercise navigation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: |
+            adb install android/app/build/outputs/apk/debug/app-debug.apk
+            python3 android/ci/capture.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pulse-emulator-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
