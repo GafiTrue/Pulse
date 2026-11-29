@@ -1,0 +1,51 @@
+rule_files: [rules.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'pulse:cpu{target_id="test"}'
+        values: '85 95+0x12'
+    alert_rule_test:
+      - alertname: HighCPUUsage
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: HighCPUUsage
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {target_id: test}
+  - interval: 1m
+    input_series:
+      - series: 'pulse:ram{target_id="test"}'
+        values: '90 95+0x12'
+    alert_rule_test:
+      - alertname: HighMemoryUsage
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: HighMemoryUsage
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {target_id: test}
+  - interval: 1m
+    input_series:
+      - series: 'pulse:disk{target_id="test"}'
+        values: '90 95+0x12'
+    alert_rule_test:
+      - alertname: DiskAlmostFull
+        eval_time: 10m
+        exp_alerts: []
+      - alertname: DiskAlmostFull
+        eval_time: 11m
+        exp_alerts:
+          - exp_labels: {target_id: test}
+  - interval: 1m
+    input_series:
+      - series: 'pulse:availability{target_id="test"}'
+        values: '1 0+0x12'
+    alert_rule_test:
+      - alertname: TargetDown
+        eval_time: 1m
+        exp_alerts: []
+      - alertname: TargetDown
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {target_id: test}
