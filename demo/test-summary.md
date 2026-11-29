@@ -28,3 +28,9 @@ docker compose -p pulse-p03 up --build --wait backend node-exporter: три heal
 ## P04 — Android UI
 
 На GitHub Actions с JDK 17 выполнены clean testDebugUnitTest assembleDebug. APK установлен на эмулятор Android API 30. Проверены Dashboard, переключение тем, перезапуск, Servers → worker-03 с отсутствующими измерениями, Incidents и AI с сообщениями о недоступности. Данные демонстрационные. Первоначальный поиск карточки через UI Automator и одна конфигурация слишком узкого дисплея потребовали исправления сценария. Успешный прогон с дисплеем 640×1280, 240 dpi: [Android CI](https://github.com/GafiTrue/Pulse/actions/runs/46300072043). [Светлая тема](screenshots/p04/light.png) · [Тёмная тема](screenshots/p04/dark.png). Снимки сделаны на английском языке. Отдельная проверка TalkBack, русской локали на устройстве и физического телефона не проводилась.
+
+## P04 после ревью 6104511258
+
+Коммит 8e99690: clean testDebugUnitTest assembleDebug и установка APK на эмулятор Android API 33. Пройдены тесты ViewModel для Loading, Error, Empty, Offline, повторного чтения при Retry, поиска с фильтром, регистрации и смены окна графика. UI Automator проверил английский поиск и переход к недоступному worker-03; после переключения локали на ru-RU проверены Dashboard в обеих темах, регистрация demo-cache и переход к его сведениям без измерений. В первом прогоне селектор нажал текст в поле поиска вместо строки; исправление подтверждено повторным запуском. [Android CI](https://github.com/GafiTrue/Pulse/actions/runs/46304498517).
+
+[RU светлая](screenshots/p04/ru-light.png) · [RU тёмная](screenshots/p04/ru-dark.png) · [EN светлая](screenshots/p04/light.png) · [EN тёмная](screenshots/p04/dark.png). Проверено на эмуляторе 640×1280, 240 dpi. Вкладки используют группу выбора, роль Tab и признак selected. Ручная проверка озвучивания TalkBack на физическом устройстве остаётся открытой.
