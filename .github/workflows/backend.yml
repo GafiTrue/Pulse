@@ -1,0 +1,16 @@
+name: Backend
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: infrastructure
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --env-file .env.example up --build --wait --wait-timeout 90
+      - run: python3 -m unittest discover -s ../backend/tests -v
+      - if: always()
+        run: docker compose --env-file .env.example down
