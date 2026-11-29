@@ -37,8 +37,7 @@ import androidx.compose.ui.unit.*
     } }
 }
 
-@Composable internal fun Chart(node: Node, hour: Boolean, onWindow: (Boolean)->Unit) {
-    val samples = remember(node,hour) { DemoSnapshot.history(node,hour) }
+@Composable internal fun Chart(samples: List<Float?>, hour: Boolean, onWindow: (Boolean)->Unit) {
     val grid = Edge
     var menu by remember { mutableStateOf(false) }
     Panel {

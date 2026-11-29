@@ -4,15 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DemoSnapshotTest {
+    private val repository = DemoRepository()
     @Test fun unavailableServerHasNoMeasurements() {
-        val node = DemoSnapshot.nodes.first { !it.online }
+        val node = repository.servers().first { it.status == ServerStatus.DOWN }
         assertNull(node.cpu)
-        assertTrue(DemoSnapshot.history(node, true).isEmpty())
+        assertTrue(repository.history(node, true).isEmpty())
     }
     @Test fun windowsEndAtCurrentSampleAndPreserveGaps() {
-        val node = DemoSnapshot.nodes.first()
-        val short = DemoSnapshot.history(node, false)
-        val long = DemoSnapshot.history(node, true)
+        val node = repository.servers().first()
+        val short = repository.history(node, false)
+        val long = repository.history(node, true)
         assertEquals(31, short.size)
         assertEquals(121, long.size)
         assertEquals(node.cpu?.toFloat(), short.last())
