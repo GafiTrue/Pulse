@@ -34,8 +34,8 @@ def launch():
 
 out = Path("screenshots")
 out.mkdir(exist_ok=True)
-adb("shell", "wm", "size", "1080x2340")
-adb("shell", "wm", "density", "400")
+adb("shell", "wm", "size", "reset")
+adb("shell", "wm", "density", "240")
 launch()
 for theme in ("Light", "Dark"):
     tap(theme + " theme")
