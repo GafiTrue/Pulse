@@ -37,7 +37,9 @@ import androidx.compose.ui.unit.*
     } }
 }
 
-@Composable internal fun Chart(samples: List<Float?>, hour: Boolean, onWindow: (Boolean)->Unit) {
+@Composable internal fun Chart(history: List<Reading>, hour: Boolean, onWindow: (Boolean)->Unit) {
+    val samples=history.map { it.value }
+    val clock=java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
     val grid = Edge
     var menu by remember { mutableStateOf(false) }
     Panel {
@@ -52,7 +54,7 @@ import androidx.compose.ui.unit.*
                 }
             }
         }
-        if(samples.isEmpty()) Text(stringResource(R.string.no_data),color=Muted)
+        if(samples.none { it!=null }) Text(stringResource(R.string.no_data),color=Muted)
         else {
             val description = stringResource(R.string.history)+" · "+(samples.filterNotNull().minOrNull()?.toInt())+"–"+(samples.filterNotNull().maxOrNull()?.toInt())+"%"
             Row {
@@ -71,13 +73,13 @@ import androidx.compose.ui.unit.*
                         drawPath(line,Violet,style=Stroke(2.dp.toPx(),join=StrokeJoin.Round))
                         segment.clear()
                     }
-                    samples.forEachIndexed { i,v -> if(v==null) paint() else segment.add(Offset(size.width*i/(samples.size-1),size.height*(1-v/100))) }
+                    samples.forEachIndexed { i,v -> if(v==null) paint() else segment.add(Offset(size.width*i/(samples.size-1).coerceAtLeast(1),size.height*(1-v/100))) }
                     paint()
                 }
             }
             Row(Modifier.fillMaxWidth().padding(start=32.dp,top=3.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                Text(stringResource(if(hour) R.string.start60 else R.string.start15),style=MaterialTheme.typography.labelSmall,color=Muted)
-                Text(stringResource(R.string.now),style=MaterialTheme.typography.labelSmall,color=Muted)
+                Text(clock.format(java.util.Date(history.first().time)),style=MaterialTheme.typography.labelSmall,color=Muted)
+                Text(clock.format(java.util.Date(history.last().time)),style=MaterialTheme.typography.labelSmall,color=Muted)
             }
         }
     }

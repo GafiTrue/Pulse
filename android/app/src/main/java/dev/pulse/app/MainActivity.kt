@@ -5,6 +5,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import android.net.ConnectivityManager
+import androidx.room.Room
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.*
+import java.text.DateFormat
+import java.util.Date
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,7 +37,10 @@ class MainActivity : ComponentActivity() {
     private val model: PulseViewModel by viewModels {
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         viewModelFactory { initializer {
-            PulseViewModel(DemoRepository(), if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null) {
+            val db = Room.databaseBuilder(applicationContext,PulseDatabase::class.java,
+                "pulse-" + java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray()) + ".db").build()
+            PulseViewModel(LiveRepository(api(BuildConfig.BACKEND_URL),db.dao()),
+                { getSystemService(ConnectivityManager::class.java).activeNetwork != null }, if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null) {
                 prefs.edit().putBoolean("dark", it).apply()
             }
         } }
@@ -49,7 +58,7 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightStatusBars=!dark; isAppearanceLightNavigationBars=!dark
                     }
                 }
-                PulseApp(state,dark,model::theme,model::window,model::scenario,model::search,model::filter,model::register)
+                PulseApp(state,dark,model::theme,model::window,model::retry,model::search,model::filter,model::register)
             }
         }
     }
@@ -57,8 +66,9 @@ class MainActivity : ComponentActivity() {
 
 private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Icons.Outlined.MonitorHeart, Icons.Outlined.AutoAwesome)
 
+@OptIn(ExperimentalMaterialApi::class)
 @Composable private fun PulseApp(state: PulseState,dark: Boolean,theme:(Boolean)->Unit,
-                                 window:(Boolean)->Unit,scenario:(DemoState)->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Boolean) {
+                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Boolean) {
     val nav=rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route ?: Screen.initial.name
@@ -83,28 +93,22 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                 }
             }
             HorizontalDivider(color=Edge)
-            NavHost(nav,Screen.initial.name,Modifier.weight(1f)) {
+            val pull = rememberPullRefreshState(state.link==Link.Loading,retry)
+            Box(Modifier.weight(1f).pullRefresh(pull)) {
+            NavHost(nav,Screen.initial.name) {
                 Screen.entries.forEach { screen -> composable(screen.name) {
                     Page {
                         when(screen) {
                             Screen.Dashboard,Screen.Servers -> {
                                 val dash=screen==Screen.Dashboard
-                                var menu by remember { mutableStateOf(false) }
+
                                 Row(verticalAlignment=Alignment.CenterVertically) {
                                     Text(stringResource(if(dash) R.string.overview else R.string.servers),Modifier.weight(1f),style=Title.copy(fontSize=21.sp))
-                                    Box {
-                                        TextButton(onClick={menu=true}) { Text("● "+stringResource(R.string.demo),color=Accent) }
-                                        DropdownMenu(menu,{menu=false}) { DemoState.entries.forEach { option ->
-                                            DropdownMenuItem(text={Text(stringResource(option.label))},onClick={scenario(option);menu=false})
-                                        } }
-                                    }
+                                    TextButton(onClick=retry) { Text(stringResource(R.string.refresh),color=Accent) }
                                 }
-                                Text(stringResource(R.string.fresh),style=MaterialTheme.typography.bodySmall,color=Muted)
-                                if(state.scenario!=DemoState.Ready) Panel {
-                                    if(state.scenario==DemoState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    Text(stringResource(state.scenario.label),style=Title)
-                                    TextButton(onClick={scenario(DemoState.Ready)}) { Text(stringResource(R.string.retry)) }
-                                } else if(dash) {
+                                SyncStatus(state)
+                                if(state.nodes.isEmpty() && dash) Panel { Text(stringResource(if(state.link==Link.Online) R.string.empty else state.link.label),color=Muted) }
+                                else if(dash) {
                                     Panel(Modifier.clickable { open(Screen.Servers) }) {
                                         Row {
                                             val nodes=state.nodes
@@ -122,7 +126,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                     }
                                     val node=state.nodes.first()
                                     Text(stringResource(R.string.data_scope,node.name),style=MaterialTheme.typography.labelSmall,color=Muted)
-                                    Gauges(node);Chart(state.histories[node.name].orEmpty(),state.hour,window)
+                                    NodeMetrics(node,state.hour,window)
                                     Feature(false) { open(Screen.Incidents) }
                                     Feature(true) { open(Screen.AI) }
                                 } else { ServerControls(state,search,filter,register)
@@ -144,10 +148,13 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                     Page {
                         TextButton(onClick={nav.popBackStack()}) { Text("‹ "+stringResource(R.string.servers)) }
                         Text(node?.name ?: stringResource(R.string.unknown),style=Title)
-                        Text(stringResource(R.string.demo)+" · "+stringResource(R.string.fresh),color=Muted)
-                        if(node!=null) { Gauges(node);Chart(state.histories[node.name].orEmpty(),state.hour,window) }
+                        SyncStatus(state)
+                        TextButton(onClick=retry) { Text(stringResource(R.string.refresh)) }
+                        if(node!=null) { NodeMetrics(node,state.hour,window) }
                     }
                 }
+            }
+            PullRefreshIndicator(state.link==Link.Loading,pull,Modifier.align(Alignment.TopCenter))
             }
             Panel(Modifier.padding(bottom=5.dp)) {
                 Row(Modifier.selectableGroup()) { Screen.entries.forEachIndexed { i,screen ->
@@ -164,6 +171,24 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
     }
 }
 
+@Composable private fun SyncStatus(state:PulseState) {
+    Column {
+        val status=stringResource(state.link.label)
+        val stale=if(state.stale && state.snapshot.updated!=null) " · "+stringResource(R.string.stale) else ""
+        Text(status+stale,color=if(state.link==Link.Online) Accent else Muted)
+        state.snapshot.updated?.let {
+            Text(stringResource(R.string.updated, DateFormat.getDateTimeInstance().format(Date(it))),style=MaterialTheme.typography.bodySmall,color=Muted)
+        }
+        if(state.issue.isNotEmpty()) Text(state.issue,style=MaterialTheme.typography.labelSmall,color=Muted)
+    }
+}
+
+@Composable private fun NodeMetrics(node:Node,hour:Boolean,window:(Boolean)->Unit) {
+    Gauges(node)
+    Text(stringResource(R.string.network_uptime,node.network?.let { "%.1f".format(it) } ?: "—",
+        node.uptime?.toLong()?.toString() ?: "—"),style=MaterialTheme.typography.bodySmall,color=Muted)
+    Chart(node.history,hour,window)
+}
 @Composable private fun Page(content:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=8.dp),
         verticalArrangement=Arrangement.spacedBy(Gap),content=content)
@@ -185,7 +210,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
 }
 
 @Composable private fun Sample(dark:Boolean) {
-    PulseTheme(dark) { PulseApp(PulseState(scenario=DemoState.Ready,nodes=listOf(Node("preview",ServerStatus.UNKNOWN))),dark,{},{},{},{},{},{false}) }
+    PulseTheme(dark) { PulseApp(PulseState(snapshot=Snapshot(listOf(Node("preview",ServerStatus.UNKNOWN)))),dark,{},{},{},{},{},{false}) }
 }
 @Preview(showBackground=true) @Composable private fun LightPreview() = Sample(false)
 @Preview(showBackground=true) @Composable private fun DarkPreview() = Sample(true)

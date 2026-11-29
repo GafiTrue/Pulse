@@ -27,7 +27,7 @@
     <string name="empty">No servers in this snapshot</string>
     <string name="offline">Offline · no cached snapshot</string>
     <string name="error">Could not load this snapshot</string>
-    <string name="loading">Loading snapshot</string>
+    <string name="loading">Refreshing</string>
     <string name="retry">Reset demo</string>
     <string name="scenario">Demo state</string>
     <string name="ready">Sample snapshot</string>
@@ -40,10 +40,19 @@
     <string name="start60">11:00</string>
     <string name="search">Search by target ID</string>
     <string name="all_status">All statuses</string>
-    <string name="add_demo">Add demo target</string>
-    <string name="allowed_targets">Demo only. Available IDs: demo-cache, demo-db.</string>
-    <string name="invalid_target">Choose a listed demo ID.</string>
+    <string name="add_demo">Add server</string>
+    <string name="allowed_targets">Enter an allowlisted target ID.</string>
+    <string name="invalid_target">Invalid target ID.</string>
     <string name="add">Add</string>
     <string name="cancel">Cancel</string>
     <string name="no_matches">No matching servers</string>
+    <string name="online">Online</string>
+    <string name="no_network">Offline · no network</string>
+    <string name="backend_offline">Offline · backend unavailable</string>
+    <string name="invalid_response">Invalid backend response</string>
+    <string name="rejected">Request rejected</string>
+    <string name="stale">Stale data</string>
+    <string name="updated">Last updated · %1$s</string>
+    <string name="refresh">Refresh</string>
+    <string name="network_uptime">Network %1$s B/s · Uptime %2$s s</string>
 </resources>
