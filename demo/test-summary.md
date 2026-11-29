@@ -24,3 +24,7 @@ docker compose -p pulse-p03 up --build --wait backend node-exporter: три heal
 ## P03 после ревью 6104284213 — 29.11.2026
 
 В Docker выполнены promtool check config /etc/prometheus/prometheus.yml (10 правил) и promtool test rules /etc/prometheus/rules-test.yml (SUCCESS). Проверены пороги, выдержка, severity, аннотации и снятие ресурсных алертов при потере цели. После docker compose -p pulse-review up --build --wait backend node-exporter команда docker compose -p pulse-review --profile test run --build --rm tests дала 37 passed за 10.55 с. Осталось одно предупреждение Starlette TestClient об AnyIO. Включены реальные шесть рядов, отрицательные тесты вложенных vector/matrix, значения 0/100, разрывы сетки при down и проверка одного range-запроса на окно.
+
+## P04 — Android UI
+
+На GitHub Actions с JDK 17 выполнены clean testDebugUnitTest assembleDebug. APK установлен на эмулятор Android API 30. Проверены Dashboard, переключение тем, перезапуск, Servers → worker-03 с отсутствующими измерениями, Incidents и AI с сообщениями о недоступности. Данные демонстрационные. Первоначальный поиск карточки через UI Automator и одна конфигурация слишком узкого дисплея потребовали исправления сценария. Успешный прогон с дисплеем 640×1280, 240 dpi: [Android CI](https://github.com/GafiTrue/Pulse/actions/runs/46300072043). [Светлая тема](screenshots/p04/light.png) · [Тёмная тема](screenshots/p04/dark.png). Снимки сделаны на английском языке. Отдельная проверка TalkBack, русской локали на устройстве и физического телефона не проводилась.
