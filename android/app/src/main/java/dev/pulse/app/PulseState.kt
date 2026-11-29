@@ -12,76 +12,123 @@ internal enum class Screen(val label:Int) {
     companion object { val initial=Dashboard }
 }
 internal enum class Link(val label:Int) { Loading(R.string.loading),Online(R.string.online),Offline(R.string.no_network),
-    Backend(R.string.backend_offline),Invalid(R.string.invalid_response),Rejected(R.string.rejected) }
+    Backend(R.string.backend_offline),Invalid(R.string.invalid_response),Rejected(R.string.rejected), Database(R.string.db_error) }
 
-internal data class PulseState(val dark:Boolean?=null,val hour:Boolean=false,val link:Link=Link.Loading,
+internal sealed interface Registration {
+    data object Idle:Registration
+    data class Pending(val target:String):Registration
+    data class Success(val target:String):Registration
+    data class Error(val reason:Int,val detail:String=""):Registration
+}
+
+internal data class PulseState(val registration:Registration=Registration.Idle,val dark:Boolean?=null,val hour:Boolean=false,val link:Link=Link.Loading,
     val snapshot:Snapshot=Snapshot(),val issue:String="",val query:String="",val filter:ServerStatus?=null,
     val stale:Boolean=true) {
     val nodes get()=snapshot.nodes
     val visibleNodes get()=nodes.filter { it.name.contains(query.trim(),ignoreCase=true) && (filter==null || it.status==filter) }
 }
 internal class PulseViewModel(private val repository:ServerRepository,private val connected:()->Boolean,
-    initialDark:Boolean?=null,private val saveTheme:(Boolean)->Unit={}):ViewModel() {
+    initialDark:Boolean?=null,private val errorDispatcher:CoroutineDispatcher=Dispatchers.IO,private val saveTheme:(Boolean)->Unit={}):ViewModel() {
     private val mutable=MutableStateFlow(PulseState(dark=initialDark))
     val state=mutable.asStateFlow()
     private var observer:Job?=null
     private var request:Job?=null
     private val interval get()=if(state.value.hour) "1h" else "15m"
-    init { observe();retry() }
+    private var generation=0L
+    private var confirmed:Long?=null
+    private var registrationJob:Job?=null
+    init { retry() }
 
-    private fun observe() {
+    private fun reconcile(snapshot:Snapshot) {
+        val fresh=confirmed!=null && snapshot.updated==confirmed
+        mutable.update { it.copy(snapshot=snapshot,link=if(fresh) Link.Online else it.link,
+            stale=!fresh || System.currentTimeMillis()-(snapshot.updated ?: 0L)>60000) }
+    }
+
+    fun retry() {
+        val ticket=++generation
+        val key=interval
+        request?.cancel()
         observer?.cancel()
-        val key=interval
+        confirmed=null
+        mutable.update { it.copy(link=Link.Loading,issue="",stale=true) }
         observer=viewModelScope.launch {
-            repository.observe(key).collect { snapshot ->
-                mutable.update { it.copy(snapshot=snapshot, stale=it.link!=Link.Online || expired(snapshot)) }
-            }
-        }
-    }
-    private fun expired(snapshot:Snapshot)= System.currentTimeMillis()-(snapshot.updated ?: 0L)>60000
-    fun retry() = refresh(null)
-    fun window(hour:Boolean) {
-        if(hour==state.value.hour) return
-        request?.cancel()
-        mutable.update { it.copy(hour=hour,snapshot=Snapshot(),stale=true) }
-        observe();retry()
-    }
-    private fun refresh(target:String?) {
-        request?.cancel()
-        val key=interval
-        request=viewModelScope.launch {
-            mutable.update { it.copy(link=Link.Loading,issue="",stale=true) }
             try {
-                if(target!=null) repository.register(target)
-                repository.refresh(key)
-                mutable.update { it.copy(link=Link.Online, stale=expired(it.snapshot)) }
-                delay(61000)
-                mutable.update { it.copy(stale=expired(it.snapshot)) }
+                repository.observe(key).collect { if(ticket==generation) reconcile(it) }
             } catch(cancel:CancellationException) { throw cancel }
             catch(e:Exception) {
-                val http=e as? HttpException
-                val error=http?.response()?.errorBody()?.let { body ->
-                    runCatching { json.decodeFromString<ErrorDto>(body.string()) }.getOrNull()
+                if(ticket==generation) {
+                    generation++
+                    request?.cancel()
+                    confirmed=null
+                    mutable.update { it.copy(link=Link.Database,stale=true) }
                 }
-                val link=when {
-                    http!=null && http.code() in 400..499 -> Link.Rejected
-                    http!=null -> Link.Backend
-                    e is IOException && !connected() -> Link.Offline
-                    e is IOException -> Link.Backend
-                    else -> Link.Invalid
-                }
-                val id=error?.requestId ?: http?.response()?.headers()?.get("X-Request-ID")
-                mutable.update { it.copy(link=link,stale=true,issue=listOfNotNull(http?.code()?.toString(),error?.code,id).joinToString(" · ")) }
             }
         }
+        request=viewModelScope.launch {
+            try {
+                val version=repository.refresh(key)
+                if(ticket!=generation) return@launch
+                confirmed=version
+                reconcile(state.value.snapshot)
+                delay(61000)
+                if(ticket==generation) reconcile(state.value.snapshot)
+            } catch(cancel:CancellationException) { throw cancel }
+            catch(e:Exception) {
+                val (link,detail)=failure(e)
+                if(ticket==generation) mutable.update { it.copy(link=link,stale=true,issue=detail) }
+            }
+        }
+    }
+
+    private suspend fun failure(e:Exception):Pair<Link,String> {
+        val http=e as? HttpException
+        val error=http?.response()?.errorBody()?.let { body ->
+            withContext(errorDispatcher) { body.use { runCatching { json.decodeFromString<ErrorDto>(it.string()) }.getOrNull() } }
+        }
+        val link=when {
+            http!=null && http.code() in 400..499 -> Link.Rejected
+            http!=null -> Link.Backend
+            e is IOException && !connected() -> Link.Offline
+            e is IOException -> Link.Backend
+            else -> Link.Invalid
+        }
+        val id=error?.requestId ?: http?.response()?.headers()?.get("X-Request-ID")
+        return link to listOfNotNull(http?.code()?.toString(),error?.code,id).joinToString(" · ")
+    }
+
+    fun window(hour:Boolean) {
+        if(hour==state.value.hour) return
+        mutable.update { it.copy(hour=hour,snapshot=Snapshot(),link=Link.Loading,stale=true) }
+        retry()
     }
     fun theme(dark:Boolean) {saveTheme(dark);mutable.update { it.copy(dark=dark) }}
     fun search(query:String)=mutable.update { it.copy(query=query) }
     fun filter(status:ServerStatus?)=mutable.update { it.copy(filter=status) }
-    fun register(id:String):Boolean {
+    fun dismissRegistration() {
+        registrationJob?.cancel()
+        mutable.update { it.copy(registration=Registration.Idle) }
+    }
+
+    fun register(id:String) {
+        if(state.value.registration is Registration.Pending) return
         val target=id.trim()
-        if(!targetPattern.matches(target)) return false
-        refresh(target)
-        return true
+        if(!targetPattern.matches(target)) {
+            mutable.update { it.copy(registration=Registration.Error(R.string.invalid_target)) }
+            return
+        }
+        mutable.update { it.copy(registration=Registration.Pending(target)) }
+        registrationJob=viewModelScope.launch {
+            try {
+                repository.register(target)
+                ensureActive()
+                mutable.update { it.copy(registration=Registration.Success(target)) }
+                retry()
+            } catch(cancel:CancellationException) { throw cancel }
+            catch(e:Exception) {
+                val (link,detail)=failure(e)
+                mutable.update { it.copy(registration=Registration.Error(link.label,detail)) }
+            }
+        }
     }
 }

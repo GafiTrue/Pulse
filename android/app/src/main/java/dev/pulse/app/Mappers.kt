@@ -34,7 +34,7 @@ internal fun List<CacheRow>.snapshot():Snapshot {
     val nodes=filter { it.id!=null }.groupBy { it.id!! }.map { (id,rows)->
         val last=rows.last()
         Node(id,ServerStatus.valueOf(last.status!!),last.cpu?.roundToInt(),last.ram?.roundToInt(),last.disk?.roundToInt(),
-            last.network,last.uptime,rows.filter { it.stamp!=null }.map { Reading(it.stamp!!,it.cpu?.toFloat()) })
+            last.network,last.uptime,rows.filter { it.stamp!=null }.map { Reading(it.stamp!!,it.cpu,it.ram,it.disk,it.network,it.uptime,it.availability) })
     }
     return Snapshot(nodes,firstOrNull()?.updated)
 }

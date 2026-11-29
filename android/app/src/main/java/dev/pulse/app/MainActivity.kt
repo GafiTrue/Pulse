@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightStatusBars=!dark; isAppearanceLightNavigationBars=!dark
                     }
                 }
-                PulseApp(state,dark,model::theme,model::window,model::retry,model::search,model::filter,model::register)
+                PulseApp(state,dark,model::theme,model::window,model::retry,model::search,model::filter,model::register,model::dismissRegistration)
             }
         }
     }
@@ -68,7 +68,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable private fun PulseApp(state: PulseState,dark: Boolean,theme:(Boolean)->Unit,
-                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Boolean) {
+                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit) {
     val nav=rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route ?: Screen.initial.name
@@ -129,7 +129,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                     NodeMetrics(node,state.hour,window)
                                     Feature(false) { open(Screen.Incidents) }
                                     Feature(true) { open(Screen.AI) }
-                                } else { ServerControls(state,search,filter,register)
+                                } else { ServerControls(state,search,filter,register,dismiss)
                                     if(state.visibleNodes.isEmpty()) Text(stringResource(R.string.no_matches),color=Muted)
                                     state.visibleNodes.forEach { node ->
                                     Panel(Modifier.clickable { nav.navigate("detail/"+node.name) }) {
@@ -210,7 +210,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
 }
 
 @Composable private fun Sample(dark:Boolean) {
-    PulseTheme(dark) { PulseApp(PulseState(snapshot=Snapshot(listOf(Node("preview",ServerStatus.UNKNOWN)))),dark,{},{},{},{},{},{false}) }
+    PulseTheme(dark) { PulseApp(PulseState(snapshot=Snapshot(listOf(Node("preview",ServerStatus.UNKNOWN)))),dark,{},{},{},{},{},{},{}) }
 }
 @Preview(showBackground=true) @Composable private fun LightPreview() = Sample(false)
 @Preview(showBackground=true) @Composable private fun DarkPreview() = Sample(true)

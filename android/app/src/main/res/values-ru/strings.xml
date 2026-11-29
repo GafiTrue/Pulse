@@ -55,4 +55,6 @@
     <string name="updated">Обновлено · %1$s</string>
     <string name="refresh">Обновить</string>
     <string name="network_uptime">Сеть %1$s Б/с · Время работы %2$s с</string>
+    <string name="db_error">Не удалось прочитать кеш</string>
+    <string name="registered">Сервер зарегистрирован: %1$s</string>
 </resources>

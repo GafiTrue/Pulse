@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.*
 }
 
 @Composable internal fun Chart(history: List<Reading>, hour: Boolean, onWindow: (Boolean)->Unit) {
-    val samples=history.map { it.value }
+    val samples=history.map { it.cpu?.toFloat() }
     val clock=java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
     val grid = Edge
     var menu by remember { mutableStateOf(false) }
