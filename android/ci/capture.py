@@ -11,11 +11,12 @@ def adb(*args):
     return subprocess.check_output(["adb", *args])
 
 
-def find(label):
+def find(label, last=False):
     for _ in range(15):
         adb("shell", "uiautomator", "dump", "/sdcard/pulse-ui.xml")
         root = ET.fromstring(adb("shell", "cat", "/sdcard/pulse-ui.xml"))
-        for element in root.iter("node"):
+        nodes = list(root.iter("node"))
+        for element in (reversed(nodes) if last else nodes):
             if any(label in (element.get(key) or "").splitlines() for key in ("text", "content-desc")):
                 return list(map(int, re.findall(r"\d+", element.attrib["bounds"])))
         time.sleep(.4)
@@ -23,8 +24,8 @@ def find(label):
     raise RuntimeError(f"Missing accessible element: {label}")
 
 
-def tap(label):
-    l, t, r, b = find(label)
+def tap(label, last=False):
+    l, t, r, b = find(label, last)
     adb("shell", "input", "tap", str((l+r)//2), str((t+b)//2))
 
 
@@ -49,7 +50,7 @@ tap("Servers")
 tap("Search by target ID")
 adb("shell", "input", "text", "worker-03")
 adb("shell", "input", "keyevent", "4")
-tap("worker-03")
+tap("worker-03", last=True)
 find("No measurements")
 adb("shell", "input", "keyevent", "4")
 tap("Incidents")
@@ -72,4 +73,5 @@ tap("target_id")
 adb("shell", "input", "text", "demo-cache")
 adb("shell", "input", "keyevent", "4")
 tap("Добавить")
-find("demo-cache")
+tap("demo-cache", last=True)
+find("Нет измерений")
