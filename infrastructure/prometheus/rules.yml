@@ -1,0 +1,43 @@
+groups:
+  - name: pulse
+    rules:
+      - record: pulse:cpu
+        expr: 100 * (1 - avg by (target_id) (rate(node_cpu_seconds_total{job="nodes",mode="idle"}[2m])))
+      - record: pulse:ram
+        expr: 100 * (1 - sum by (target_id) (node_memory_MemAvailable_bytes{job="nodes"}) / sum by (target_id) (node_memory_MemTotal_bytes{job="nodes"}))
+      - record: pulse:disk
+        expr: max by (target_id) (100 * (1 - node_filesystem_avail_bytes{job="nodes",fstype=~"ext[234]|xfs|btrfs|zfs|f2fs|overlay",mountpoint!~"/(proc|sys|dev|run|var/lib/docker)(/.*)?"} / node_filesystem_size_bytes{job="nodes",fstype=~"ext[234]|xfs|btrfs|zfs|f2fs|overlay",mountpoint!~"/(proc|sys|dev|run|var/lib/docker)(/.*)?"}))
+      - record: pulse:network
+        expr: sum by (target_id) (rate(node_network_receive_bytes_total{job="nodes",device!~"lo|veth.*|br-.*|docker.*"}[2m]) + rate(node_network_transmit_bytes_total{job="nodes",device!~"lo|veth.*|br-.*|docker.*"}[2m]))
+      - record: pulse:uptime
+        expr: max by (target_id) (time() - node_boot_time_seconds{job="nodes"})
+      - record: pulse:availability
+        expr: min by (target_id) (up{job="nodes"})
+      - alert: HighCPUUsage
+        expr: (pulse:cpu > 85) and on(target_id) (up{job="nodes"} == 1)
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'CPU utilization above 85% on {{ $labels.target_id }}'
+          description: 'Condition persisted for 5m. Check the target and its recent scrape history.'
+      - alert: HighMemoryUsage
+        expr: (pulse:ram > 90) and on(target_id) (up{job="nodes"} == 1)
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Memory utilization above 90% on {{ $labels.target_id }}'
+          description: 'Condition persisted for 5m. Check the target and its recent scrape history.'
+      - alert: DiskAlmostFull
+        expr: (pulse:disk > 90) and on(target_id) (up{job="nodes"} == 1)
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Filesystem utilization above 90% on {{ $labels.target_id }}'
+          description: 'Condition persisted for 10m. Check the target and its recent scrape history.'
+      - alert: TargetDown
+        expr: (pulse:availability == 0)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Exporter scrape failed on {{ $labels.target_id }}'
+          description: 'Condition persisted for 1m. Check the target and its recent scrape history.'

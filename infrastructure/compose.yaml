@@ -5,6 +5,12 @@ services:
       target: runtime
     environment:
       PULSE_LOG_LEVEL: ${PULSE_LOG_LEVEL:-INFO}
+    volumes:
+      - ./prometheus/targets.json:/etc/pulse/targets.json:ro
+      - registry-data:/var/lib/pulse
+    depends_on:
+      prometheus:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${PULSE_PORT:-8000}:8000"
     healthcheck:
@@ -13,12 +19,38 @@ services:
       timeout: 3s
       retries: 10
   tests:
+    volumes:
+      - ./prometheus/targets.json:/etc/pulse/targets.json:ro
     profiles: [test]
     build:
       context: ../backend
       target: test
     environment:
+      PULSE_TARGETS_FILE: /etc/pulse/targets.json
       PULSE_TEST_URL: http://backend:8000
     depends_on:
       backend:
         condition: service_healthy
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    command:
+      - --collector.filesystem.fs-types-exclude=^(proc|sysfs|tmpfs|devtmpfs|cgroup2?)$
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9100/metrics"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  prometheus-data:
+  registry-data:

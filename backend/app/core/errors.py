@@ -12,7 +12,7 @@ def error(request, status, code, message, headers=None):
 
 
 async def http_error(request: Request, exc: HTTPException):
-    codes = {404: "not_found", 405: "method_not_allowed", 501: "not_implemented"}
+    codes = {404: "not_found", 405: "method_not_allowed", 501: "not_implemented", 503: "prometheus_unavailable"}
     return error(request, exc.status_code, codes.get(exc.status_code, "http_error"), str(exc.detail), exc.headers)
 
 

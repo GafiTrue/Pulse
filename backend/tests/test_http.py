@@ -13,7 +13,7 @@ from app.core.config import log_level
     ("get", "/v1/servers/demo/metrics?window=2d", None, 422, "invalid_request"),
     ("post", "/v1/servers", {"target_id": "http://invalid"}, 422, "invalid_request"),
     ("post", "/v1/incidents/bad/ack", None, 422, "invalid_request"),
-    ("get", "/v1/servers/demo/metrics", None, 501, "not_implemented"),
+    ("get", "/v1/incidents", None, 501, "not_implemented"),
 ])
 def test_error_contract(method, path, body, status, code):
     response = TestClient(app).request(method, path, json=body)

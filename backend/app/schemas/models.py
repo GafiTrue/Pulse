@@ -50,16 +50,16 @@ class Server(Contract):
 class MetricPoint(Contract):
     timestamp: Timestamp
     value: Annotated[float, Field(strict=True, ge=0)] | None
-    unit: Literal["%", "bytes/s", "seconds"]
+    unit: Literal["%", "bytes/s", "seconds", "boolean"]
 
 
 class MetricSeries(Contract):
-    metric: Literal["cpu", "ram", "disk", "network", "uptime"]
+    metric: Literal["cpu", "ram", "disk", "network", "uptime", "availability"]
     points: list[MetricPoint]
 
     @model_validator(mode="after")
     def check_units(self):
-        unit = {"network": "bytes/s", "uptime": "seconds"}.get(self.metric, "%")
+        unit = {"network": "bytes/s", "uptime": "seconds", "availability": "boolean"}.get(self.metric, "%")
         for point in self.points:
             if point.unit != unit or (unit == "%" and point.value is not None and point.value > 100):
                 raise ValueError("Invalid unit or measurement for metric")

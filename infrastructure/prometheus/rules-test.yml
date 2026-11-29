@@ -1,0 +1,87 @@
+rule_files: [rules.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'pulse:cpu{target_id="test"}'
+        values: '85 95+0x15'
+      - series: 'up{job="nodes",target_id="test"}'
+        values: '1+0x6 0 stale'
+    alert_rule_test:
+      - alertname: HighCPUUsage
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: HighCPUUsage
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {target_id: test, severity: warning}
+            exp_annotations:
+              summary: 'CPU utilization above 85% on test'
+              description: 'Condition persisted for 5m. Check the target and its recent scrape history.'
+      - alertname: HighCPUUsage
+        eval_time: 7m
+        exp_alerts: []
+      - alertname: HighCPUUsage
+        eval_time: 8m
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'pulse:ram{target_id="test"}'
+        values: '90 95+0x15'
+      - series: 'up{job="nodes",target_id="test"}'
+        values: '1+0x6 0 stale'
+    alert_rule_test:
+      - alertname: HighMemoryUsage
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: HighMemoryUsage
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {target_id: test, severity: warning}
+            exp_annotations:
+              summary: 'Memory utilization above 90% on test'
+              description: 'Condition persisted for 5m. Check the target and its recent scrape history.'
+      - alertname: HighMemoryUsage
+        eval_time: 7m
+        exp_alerts: []
+      - alertname: HighMemoryUsage
+        eval_time: 8m
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'pulse:disk{target_id="test"}'
+        values: '90 95+0x15'
+      - series: 'up{job="nodes",target_id="test"}'
+        values: '1+0x11 0 stale'
+    alert_rule_test:
+      - alertname: DiskAlmostFull
+        eval_time: 10m
+        exp_alerts: []
+      - alertname: DiskAlmostFull
+        eval_time: 11m
+        exp_alerts:
+          - exp_labels: {target_id: test, severity: critical}
+            exp_annotations:
+              summary: 'Filesystem utilization above 90% on test'
+              description: 'Condition persisted for 10m. Check the target and its recent scrape history.'
+      - alertname: DiskAlmostFull
+        eval_time: 12m
+        exp_alerts: []
+      - alertname: DiskAlmostFull
+        eval_time: 13m
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'pulse:availability{target_id="test"}'
+        values: '1 0+0x15'
+    alert_rule_test:
+      - alertname: TargetDown
+        eval_time: 1m
+        exp_alerts: []
+      - alertname: TargetDown
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {target_id: test, severity: critical}
+            exp_annotations:
+              summary: 'Exporter scrape failed on test'
+              description: 'Condition persisted for 1m. Check the target and its recent scrape history.'

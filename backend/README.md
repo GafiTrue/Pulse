@@ -1,9 +1,15 @@
 # Pulse API
 
-Из каталога infrastructure выполните `docker compose --env-file .env.example up --build --wait backend`. Для проверки запустите `docker compose --profile test run --build --rm tests`, затем `docker compose --profile test down`.
+Из каталога infrastructure выполните `docker compose --env-file .env.example up --build --wait backend node-exporter`. Для проверки запустите `docker compose --profile test run --build --rm tests`, затем `docker compose --profile test down`.
 
-GET /health возвращает HTTP 200 и {"status":"ok"}. OpenAPI доступен по /openapi.json, интерактивная документация — по /docs. Контракты операций /v1 из specification.md опубликованы со схемами будущих успешных ответов. Сейчас корректные запросы к ним возвращают 501. Регистрация серверов по allowlist, хранение инцидентов и интеграции относятся к следующим задачам.
+GET /health возвращает HTTP 200 и {"status":"ok"}. OpenAPI доступен по /openapi.json, интерактивная документация — по /docs. Контракты операций /v1 из specification.md опубликованы со схемами будущих успешных ответов. Операции инцидентов и диагностики пока возвращают 501.
 
 Идентификатор сервера — логическое имя длиной 1–64 символа: первая буква a–z, затем допускаются также цифры, дефис и подчёркивание. Incident.id и request_id — UUID. Время передаётся в ISO 8601 с часовым поясом, ответы сериализуются в UTC. Для CPU, RAM и диска единица %, диапазон 0–100. Для сетевого трафика — bytes/s, для uptime — seconds. Пропущенный замер имеет value=null, измеренный ноль — value=0. Пустой ряд содержит points=[].
 
 Ошибки содержат code, message и request_id. Тот же UUID выдаётся в X-Request-ID. HTTP-журнал приложения содержит JSON с шаблоном маршрута, методом, статусом и UUID. PULSE_PORT задаёт порт хоста (по умолчанию 8000), PULSE_LOG_LEVEL — уровень журнала запросов (INFO). Стенд привязан к loopback.
+
+## Серверы и метрики
+
+GET /v1/servers перечисляет зарегистрированные логические ID. POST /v1/servers с JSON {"target_id":"demo-node"} идемпотентно регистрирует разрешённую цель и возвращает HTTP 200. Файл infrastructure/prometheus/targets.json связывает каждый ID ровно с одним адресом exporter. Адрес задаёт оператор. После изменения конфигурации перезапустите backend. demo-node зарегистрирован по умолчанию; дополнительные регистрации хранятся в томе registry-data. Удаление ID из allowlist сразу после перезапуска исключает его из API.
+
+GET /v1/servers/{id}/metrics принимает window=15m (по умолчанию) или 1h. Ответ содержит 31 или 121 точку на ряд, на сетке UTC с шагом 30 секунд. Availability имеет единицу boolean: 1 означает успешный scrape, 0 — неудачный, null — нет данных. Статус сервера соответственно up, down или unknown. При down ресурсные измерения отсутствуют. При недоступности самого Prometheus API отвечает 503 с request_id. Неизвестный ID даёт 404, неверный формат ID или окна — 422. Все шесть рядов за выбранное окно запрашиваются одним query_range с общим дедлайном 3 секунды на сетевой обмен. Некорректная структура ответа Prometheus даёт HTTP 503 с request_id.
