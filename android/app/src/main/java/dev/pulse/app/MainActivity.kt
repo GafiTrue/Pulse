@@ -150,7 +150,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                         Text(node?.name ?: stringResource(R.string.unknown),style=Title)
                         SyncStatus(state)
                         TextButton(onClick=retry) { Text(stringResource(R.string.refresh)) }
-                        if(node!=null) { NodeMetrics(node,state.hour,window) }
+                        if(node!=null) { MetricDetails(node,state.hour,window) }
                     }
                 }
             }
@@ -187,7 +187,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
     Gauges(node)
     Text(stringResource(R.string.network_uptime,node.network?.let { "%.1f".format(it) } ?: "—",
         node.uptime?.toLong()?.toString() ?: "—"),style=MaterialTheme.typography.bodySmall,color=Muted)
-    Chart(node.history,hour,window)
+    MetricPlot(remember(node.history,hour) { MetricAnalysis(Metric.CPU,node.history,hour) },hour,window,false)
 }
 @Composable private fun Page(content:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=8.dp),

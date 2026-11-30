@@ -57,4 +57,19 @@
     <string name="network_uptime">Сеть %1$s Б/с · Время работы %2$s с</string>
     <string name="db_error">Не удалось прочитать кеш</string>
     <string name="registered">Сервер зарегистрирован: %1$s</string>
+    <string name="metric_cpu">CPU</string>
+    <string name="metric_ram">RAM</string>
+    <string name="network">Сеть</string>
+    <string name="uptime">Аптайм</string>
+    <string name="availability">Доступность</string>
+    <string name="availability_share">Наблюдаемая доступность: %1$s</string>
+    <string name="coverage">Покрытие: %1$d из %2$d замеров</string>
+    <string name="minimum">Минимум</string>
+    <string name="average">Среднее</string>
+    <string name="maximum">Максимум</string>
+    <string name="last_known">Последнее измеренное значение</string>
+    <string name="sample_time">Время измерения: %1$s</string>
+    <string name="previous_point">Предыдущая точка</string>
+    <string name="next_point">Следующая точка</string>
+    <string name="selected_point">Выбрано: %1$s · %2$s</string>
 </resources>

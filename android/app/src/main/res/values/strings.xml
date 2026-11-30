@@ -57,4 +57,19 @@
     <string name="network_uptime">Network %1$s B/s · Uptime %2$s s</string>
     <string name="db_error">Cannot read local cache</string>
     <string name="registered">Server registered: %1$s</string>
+    <string name="metric_cpu">CPU</string>
+    <string name="metric_ram">RAM</string>
+    <string name="network">Network</string>
+    <string name="uptime">Uptime</string>
+    <string name="availability">Availability</string>
+    <string name="availability_share">Observed availability: %1$s</string>
+    <string name="coverage">Coverage: %1$d of %2$d samples</string>
+    <string name="minimum">Minimum</string>
+    <string name="average">Average</string>
+    <string name="maximum">Maximum</string>
+    <string name="last_known">Last measured value</string>
+    <string name="sample_time">Last measurement: %1$s</string>
+    <string name="previous_point">Previous sample</string>
+    <string name="next_point">Next sample</string>
+    <string name="selected_point">Selected: %1$s · %2$s</string>
 </resources>

@@ -1,0 +1,141 @@
+package dev.pulse.app
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+
+@Composable internal fun MetricDetails(node:Node,hour:Boolean,window:(Boolean)->Unit) {
+    var active by rememberSaveable(node.name) { mutableStateOf(Metric.CPU) }
+    val analysis=remember(node.history,active,hour){MetricAnalysis(active,node.history,hour)}
+    Text(stringResource(node.status.label),color=Accent)
+    Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Metric.entries.chunked(3).forEach { row ->
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                row.forEach { metric ->
+                    val value=node.history.lastOrNull()?.let(metric.read)
+                    val tint by animateFloatAsState(if(active==metric) 1f else 0f,label="metric")
+                    Panel(Modifier.weight(1f).selectable(active==metric,role=Role.Tab,onClick={active=metric}),
+                        if(active==metric) Violet else Color.Transparent) {
+                        Text(stringResource(metric.title),style=MaterialTheme.typography.labelMedium,color=androidx.compose.ui.graphics.lerp(Muted,Accent,tint))
+                        Text(Units(metric,value ?: 0.0).format(value),style=MaterialTheme.typography.bodySmall,color=Muted)
+                    }
+                }
+            }
+        }
+    }
+    MetricPlot(analysis,hour,window,true)
+    val units=Units(active,analysis.maximum ?: 0.0)
+    val clock=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM)
+    Panel {
+        if(active==Metric.AVAILABILITY) {
+            val share=analysis.mean?.let { "%.2f%%".format(it*100) } ?: "—"
+            Text(stringResource(R.string.availability_share,share),style=Title)
+            Text(stringResource(R.string.coverage,analysis.count,analysis.expected),color=Muted)
+        }
+        val average=if(active==Metric.AVAILABILITY) analysis.mean?.let { "%.2f%%".format(it*100) } ?: "—" else units.format(analysis.mean)
+        listOf(R.string.minimum to units.format(analysis.minimum),R.string.average to average,
+            R.string.maximum to units.format(analysis.maximum),R.string.last_known to units.format(analysis.latest?.value)).forEach { (label,value) ->
+            Row { Text(stringResource(label),Modifier.weight(1f),color=Muted);Text(value) }
+        }
+        analysis.latest?.let { Text(stringResource(R.string.sample_time,clock.format(Date(it.time))),style=MaterialTheme.typography.labelSmall,color=Muted) }
+    }
+}
+
+@Composable internal fun MetricPlot(a:MetricAnalysis,hour:Boolean,window:(Boolean)->Unit,details:Boolean) {
+    val units=remember(a){Units(a.metric,a.maximum ?: 0.0)}
+    val clock=DateFormat.getTimeInstance(DateFormat.MEDIUM)
+    val grid=Edge
+    var picked by remember(a) { mutableStateOf<Measurement?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    val title=stringResource(if(!details) R.string.cpu else a.metric.title)
+    val previous=stringResource(R.string.previous_point)
+    val next=stringResource(R.string.next_point)
+    Panel {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text(title,Modifier.weight(1f),style=Title)
+            Box {
+                TextButton({menu=true}) { Text(stringResource(if(hour) R.string.window60 else R.string.window15)+" ▾") }
+                DropdownMenu(menu,{menu=false}) {
+                    listOf(false,true).forEach { h -> DropdownMenuItem(text={Text(stringResource(if(h) R.string.window60 else R.string.window15))},onClick={menu=false;window(h)}) }
+                }
+            }
+        }
+        if(a.count==0) Text(stringResource(R.string.no_data),color=Muted)
+        else {
+            Row {
+                Column(Modifier.height(if(details) 126.dp else 94.dp),verticalArrangement=Arrangement.SpaceBetween) {
+                    Text(units.format(a.ceiling),style=MaterialTheme.typography.labelSmall,color=Muted)
+                    Text(units.format(0.0),style=MaterialTheme.typography.labelSmall,color=Muted)
+                }
+                Spacer(Modifier.width(6.dp))
+                val gesture=if(!details) Modifier else Modifier.pointerInput(a) {
+                    awaitEachGesture {
+                        val down=awaitFirstDown()
+                        fun choose(x:Float) { picked=a.nearest(x.toDouble()/size.width.coerceAtLeast(1)) }
+                        choose(down.position.x);down.consume()
+                        do {
+                            val event=awaitPointerEvent()
+                            val point=event.changes.first()
+                            choose(point.position.x);point.consume()
+                        } while(point.pressed)
+                    }
+                }
+                Canvas(Modifier.weight(1f).height(if(details) 126.dp else 94.dp).then(gesture).semantics {
+                    contentDescription=title
+                    stateDescription=picked?.let { clock.format(Date(it.time))+" "+units.format(it.value) } ?: units.format(a.latest?.value)
+                    if(details) customActions=listOf(-1 to previous,1 to next).map { (step,name) ->
+                        CustomAccessibilityAction(name) {
+                            val i=a.points.indexOf(picked)
+                            picked=a.points[(i+step).coerceIn(0,a.points.lastIndex)];true
+                        }
+                    }
+                }) {
+                    for(i in 0..4) drawLine(grid,Offset(0f,size.height*i/4),Offset(size.width,size.height*i/4))
+                    fun x(p:Measurement)=(a.fraction(p.time)*size.width).toFloat()
+                    fun y(p:Measurement)=((1-p.value!!/a.ceiling)*size.height).toFloat().coerceIn(1f,size.height-1f)
+                    a.segments.forEach { run ->
+                        val first=run.first()
+                        if(run.size==1) drawCircle(Violet,3.dp.toPx(),Offset(x(first),y(first)))
+                        else {
+                            val line=Path().apply {
+                                moveTo(x(first),y(first))
+                                run.zipWithNext().forEach { (prev,p) ->
+                                    if(a.metric==Metric.AVAILABILITY) lineTo(x(p),y(prev))
+                                    lineTo(x(p),y(p))
+                                }
+                            }
+                            if(a.metric!=Metric.AVAILABILITY) {
+                                val fill=Path().apply { addPath(line);lineTo(x(run.last()),size.height);lineTo(x(first),size.height);close() }
+                                drawPath(fill,Brush.verticalGradient(listOf(Violet.copy(alpha=.36f),Violet.copy(alpha=.04f))))
+                            }
+                            drawPath(line,Violet,style=Stroke(2.dp.toPx(),join=StrokeJoin.Round))
+                        }
+                    }
+                    picked?.let { drawLine(Lilac,Offset(x(it),0f),Offset(x(it),size.height),2.dp.toPx()) }
+                }
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                Text(clock.format(Date(a.start)),style=MaterialTheme.typography.labelSmall,color=Muted)
+                Text(clock.format(Date(a.end)),style=MaterialTheme.typography.labelSmall,color=Muted)
+            }
+            picked?.let { Text(stringResource(R.string.selected_point,clock.format(Date(it.time)),units.format(it.value)),color=Accent) }
+        }
+    }
+}

@@ -47,6 +47,27 @@ def launch():
     adb("shell","am","start","-W","-n",APP+"/.MainActivity")
 
 
+def chart(metric):
+    def canvas(tree):
+        return next((n for n in tree.iter("node") if n.get("content-desc")==metric), None)
+    tree=wait(lambda t: canvas(t) is not None)
+    return list(map(int,re.findall(r"\d+",canvas(tree).attrib["bounds"])))
+
+
+def choose_sample(metric):
+    l,t,r,b=chart(metric)
+    adb("shell","input","swipe",str(r-8),str((t+b)//2),str(r-2),str((t+b)//2),"300")
+    wait(lambda tree: any(n.get("text","").startswith("Selected:") for n in tree.iter("node")))
+
+
+def theme(name):
+    tree=wait(lambda t:any(n.get("content-desc")==name+" theme" for n in t.iter("node")))
+    node=next(n for n in tree.iter("node") if n.get("content-desc")==name+" theme")
+    l,t,r,b=map(int,re.findall(r"\d+",node.attrib["bounds"]))
+    adb("shell","input","tap",str((l+r)//2),str((t+b)//2))
+    time.sleep(.5)
+
+
 out = Path("screenshots")
 out.mkdir(exist_ok=True)
 adb("shell","wm","size","640x1280")
@@ -64,6 +85,23 @@ for _ in range(10):
 else:
     raise RuntimeError("No live utilization measurement")
 (out/"online.png").write_bytes(adb("exec-out","screencap","-p"))
+tap("Servers")
+tap("demo-node")
+for metric in ("CPU","RAM","Disk","Network","Uptime","Availability"):
+    tap(metric)
+    choose_sample(metric)
+tap("15m ▾")
+tap("1h")
+chart("Availability")
+choose_sample("Availability")
+theme("Light")
+(out/"metrics-light.png").write_bytes(adb("exec-out","screencap","-p"))
+theme("Dark")
+(out/"metrics-dark.png").write_bytes(adb("exec-out","screencap","-p"))
+tap("1h ▾")
+tap("15m")
+chart("Availability")
+tap("Dashboard")
 subprocess.run(COMPOSE+["stop","node-exporter"],check=True)
 time.sleep(22)
 tap("Refresh")
@@ -82,6 +120,12 @@ adb("shell","am","force-stop",APP)
 launch()
 wait(cached)
 (out/"offline.png").write_bytes(adb("exec-out","screencap","-p"))
+tap("Servers")
+tap("demo-node")
+tap("Availability")
+choose_sample("Availability")
+(out/"metrics-offline.png").write_bytes(adb("exec-out","screencap","-p"))
+tap("Dashboard")
 subprocess.run(COMPOSE+["up","-d","--wait","node-exporter","backend"],check=True)
 time.sleep(15)
 adb("shell","input","swipe","320","285","320","940","700")
@@ -90,7 +134,7 @@ tap("Servers")
 wait(lambda t: label(t,"demo-node") is not None and label(t,"Available") is not None)
 print("Live metrics, exporter DOWN, preserved offline timestamp across process restart, recovery UP: PASS")
 tap("demo-node")
-wait(lambda t: label(t,"CPU utilization") is not None)
+chart("CPU")
 adb("shell","input","keyevent","4")
 tap("Incidents")
 wait(lambda t: label(t,"Incident history will appear when the service is connected.") is not None)
