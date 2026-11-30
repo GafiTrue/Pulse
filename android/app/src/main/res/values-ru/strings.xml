@@ -95,4 +95,6 @@
     <string name="inc_ack_error">Ошибка подтверждения</string>
     <string name="inc_token">Токен оператора</string>
     <string name="inc_metrics">Метрики %1$s</string>
+    <string name="inc_all_statuses">Все</string>
+    <string name="inc_all_servers">Все серверы</string>
 </resources>

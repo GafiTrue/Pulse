@@ -19,6 +19,14 @@ class IncidentTest {
         assertEquals(1796032800000L,source.row().start)
     }
 
+    @Test fun filtersCombineStatusSeverityServerAndSearch() {
+        val one=source.row()
+        val rows=listOf(one,one.copy(id="other",server="another",severity="warning"),
+            one.copy(id="resolved",status="resolved",end=one.start+3000))
+        assertEquals(listOf(one),rows.filteredIncidents("active","critical","demo-node"," exporter "))
+        assertEquals(3,rows.filteredIncidents("","","","").size)
+        assertTrue(rows.filteredIncidents("resolved","critical","another","").isEmpty())
+    }
     @Test fun pendingFailureAndConfirmedAcknowledgement()=runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {

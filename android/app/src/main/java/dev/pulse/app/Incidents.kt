@@ -136,3 +136,10 @@ internal class IncidentViewModel(private val repository:IncidentRepository):View
     }
 }
 
+
+internal fun List<IncidentRow>.filteredIncidents(status:String,severity:String,target:String,query:String):List<IncidentRow> =
+    filter { row ->
+        (status.isEmpty() || row.status==status) && (severity.isEmpty() || row.severity==severity) &&
+            (target.isEmpty() || row.server==target) &&
+            listOf(row.server,row.alert,row.summary).any { it.contains(query.trim(),ignoreCase=true) }
+    }

@@ -38,9 +38,11 @@ import java.util.Date
 }
 
 @Composable internal fun IncidentFeed(state:IncidentState, refresh:()->Unit, open:(String)->Unit) {
-    var active by rememberSaveable { mutableStateOf(true) }
+    var status by rememberSaveable { mutableStateOf("active") }
     var query by rememberSaveable { mutableStateOf("") }
     var severity by rememberSaveable { mutableStateOf("") }
+    var target by rememberSaveable { mutableStateOf("") }
+    var serverMenu by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val activeRows=state.rows.filter { it.status=="active" }
     Row {
@@ -50,13 +52,16 @@ import java.util.Date
     IncidentStatus(state)
     if(state.synced) Text(stringResource(R.string.inc_counts,activeRows.size,
         activeRows.count { it.severity=="critical" },state.rows.size-activeRows.size),color=Muted)
-    TabRow(selectedTabIndex=if(active) 0 else 1) {
-        Tab(active,{active=true},text={Text(stringResource(R.string.inc_active))})
-        Tab(!active,{active=false},text={Text(stringResource(R.string.inc_resolved))})
+    val statuses=listOf("active","resolved","")
+    val tabs=listOf(R.string.inc_active,R.string.inc_resolved,R.string.inc_all_statuses)
+    TabRow(selectedTabIndex=statuses.indexOf(status)) {
+        statuses.forEachIndexed { i,value ->
+            Tab(status==value,{status=value},text={Text(stringResource(tabs[i]))})
+        }
     }
     OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
         label={Text(stringResource(R.string.inc_search))})
-    Box {
+    Row { Box {
         val labels=listOf(R.string.inc_all,R.string.inc_critical,R.string.inc_warning,R.string.inc_info)
         val values=listOf("","critical","warning","info")
         TextButton({menu=true}) { Text(stringResource(labels[values.indexOf(severity)])+" ▾") }
@@ -66,10 +71,17 @@ import java.util.Date
             }
         }
     }
-    val visible=state.rows.filter { row ->
-        (row.status=="active")==active && (severity.isEmpty() || severity==row.severity) &&
-            listOf(row.server,row.alert,row.summary).any { it.contains(query.trim(),ignoreCase=true) }
-    }
+    Box {
+        val servers=listOf("")+state.rows.map { it.server }.distinct().sorted()
+        TextButton({serverMenu=true}) { Text(target.ifBlank { stringResource(R.string.inc_all_servers) }+" ▾") }
+        DropdownMenu(serverMenu,{serverMenu=false}) {
+            servers.forEach { server ->
+                DropdownMenuItem({Text(server.ifBlank { stringResource(R.string.inc_all_servers) })},
+                    {target=server;serverMenu=false})
+            }
+        }
+    } }
+    val visible=state.rows.filteredIncidents(status,severity,target,query)
     if(state.synced && visible.isEmpty()) Text(stringResource(R.string.inc_empty),color=Muted)
     visible.forEach { row ->
         Panel(Modifier.clickable { open(row.id) },if(row.severity=="critical") Red else Violet) {
