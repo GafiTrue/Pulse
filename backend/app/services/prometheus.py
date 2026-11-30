@@ -107,4 +107,4 @@ class Prometheus:
             raise HTTPException(503, "Prometheus unavailable")
         by_name = {row["metric"]["__name__"]: [row] for row in rows}
         result = [series(name, by_name.get(f"pulse:{name}", []), start, end) for name in UNITS]
-        return MetricsResponse(server_id=target, window=window, series=result)
+        return MetricsResponse(server_id=target, window=window, window_end=datetime.fromtimestamp(end, timezone.utc), series=result)

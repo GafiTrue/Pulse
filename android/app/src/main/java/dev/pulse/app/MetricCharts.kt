@@ -92,11 +92,17 @@ import java.util.Date
                     awaitEachGesture {
                         val down=awaitFirstDown()
                         fun choose(x:Float) { picked=a.nearest(x.toDouble()/size.width.coerceAtLeast(1)) }
-                        choose(down.position.x);down.consume()
+                        var horizontal=false
                         do {
-                            val event=awaitPointerEvent()
-                            val point=event.changes.first()
-                            choose(point.position.x);point.consume()
+                            val point=awaitPointerEvent().changes.first()
+                            val dx=kotlin.math.abs(point.position.x-down.position.x)
+                            val dy=kotlin.math.abs(point.position.y-down.position.y)
+                            if(!horizontal && (point.isConsumed || (dy>viewConfiguration.touchSlop && dy>=dx))) break
+                            if(dx>viewConfiguration.touchSlop) horizontal=true
+                            if(horizontal || !point.pressed) {
+                                choose(point.position.x)
+                                point.consume()
+                            }
                         } while(point.pressed)
                     }
                 }
@@ -105,8 +111,10 @@ import java.util.Date
                     stateDescription=picked?.let { clock.format(Date(it.time))+" "+units.format(it.value) } ?: units.format(a.latest?.value)
                     if(details) customActions=listOf(-1 to previous,1 to next).map { (step,name) ->
                         CustomAccessibilityAction(name) {
-                            val i=a.points.indexOf(picked)
-                            picked=a.points[(i+step).coerceIn(0,a.points.lastIndex)];true
+                            val candidate=a.adjacent(picked,step)
+                            val changed=candidate!=picked
+                            picked=candidate
+                            changed
                         }
                     }
                 }) {

@@ -43,4 +43,52 @@ class MetricAnalysisTest {
         assertEquals("1d 2h 3m",Units(Metric.UPTIME,1e5,Locale.US).format(93780.0))
         assertEquals("UNKNOWN",Units(Metric.AVAILABILITY,1.0).format(null))
     }
+    @Test fun accessibleNavigationTraversesMissingSlotsAndClampsAtBothEnds() {
+        val a=MetricAnalysis(Metric.CPU,listOf(sample(0,10.0),sample(900000,20.0)),false)
+        val first=a.adjacent(null,1)!!
+        val last=a.adjacent(null,-1)!!
+        assertEquals(first,a.adjacent(first,-1))
+        assertEquals(last,a.adjacent(last,1))
+        val gap=a.nearest(.5)!!
+        assertNull(gap.value)
+        assertEquals(480000L,a.adjacent(gap,1)!!.time)
+        assertEquals(420000L,a.adjacent(gap,-1)!!.time)
+        assertEquals(last,a.adjacent(a.nearest(29.0/30),1))
+    }
+    @Test fun durationsAndStatusesUseAppropriatePrecisionAndLocale() {
+        val en=Units(Metric.UPTIME,100.0,Locale.US)
+        assertEquals("0s",en.format(0.0))
+        assertEquals("0.5s",en.format(0.5))
+        assertEquals("59s",en.format(59.0))
+        assertEquals("1m 1s",en.format(61.0))
+        assertEquals("1h 1m",en.format(3660.0))
+        val ru=Locale.forLanguageTag("ru")
+        assertEquals("1 мин 1 с",Units(Metric.UPTIME,100.0,ru).format(61.0))
+        assertEquals("1,25 кБ/с",Units(Metric.NETWORK,2000.0,ru).format(1250.0))
+        assertEquals("НЕИЗВЕСТНО",Units(Metric.AVAILABILITY,1.0,ru).format(null))
+    }
+    @Test fun authoritativeBoundsKeepTrailingGapsAndCoverage() {
+        for ((window,count) in listOf("15m" to 31,"1h" to 121)) {
+            val end=java.time.Instant.parse("2026-01-01T01:00:00Z")
+            val start=end.minusSeconds((count-1)*30L)
+            fun dto(stamps:List<String>)=MetricsDto("node",window,listOf(SeriesDto("availability",
+                stamps.mapIndexed { i,t -> PointDto(t,if(i==0) 0.0 else 1.0,"boolean") })),end.toString())
+            val rows=dto(listOf(start.toString(),start.plusSeconds(30).toString())).entities("node",window)
+            val history=rows.map { Reading(it.stamp,null,null,null,null,null,it.availability) }
+            val a=MetricAnalysis(Metric.AVAILABILITY,history,window=="1h")
+            assertEquals(start.toEpochMilli(),a.start)
+            assertEquals(end.toEpochMilli(),a.end)
+            assertNull(a.points.last().value)
+            assertEquals(start.plusSeconds(30).toEpochMilli(),a.latest!!.time)
+            assertEquals(2,a.count)
+            assertEquals(count,a.expected)
+            assertEquals(.5,a.mean!!,0.0)
+            for(bad in listOf(start.minusSeconds(30),end.plusSeconds(30),start.plusSeconds(1),start.plusNanos(1))) {
+                assertThrows(IllegalArgumentException::class.java) { dto(listOf(bad.toString())).entities("node",window) }
+            }
+            assertThrows(java.time.format.DateTimeParseException::class.java) { dto(listOf("bad")).entities("node",window) }
+            assertThrows(IllegalArgumentException::class.java) { dto(listOf(start.toString(),start.toString())).entities("node",window) }
+            assertThrows(IllegalArgumentException::class.java) { dto(listOf(start.toString())).copy(windowEnd=null).entities("node",window) }
+        }
+    }
 }

@@ -27,7 +27,7 @@ class CacheTest {
                     kotlinx.coroutines.delay(60)
                     if(fail && id=="node-5") throw IOException("one unavailable target")
                 } finally { active.decrementAndGet() }
-                return MetricsDto(id,window,listOf(SeriesDto("cpu",listOf(PointDto("2026-01-01T00:00:00Z",0.0,"%")))))
+                return MetricsDto(id,window,listOf(SeriesDto("cpu",listOf(PointDto("2026-01-01T00:00:00Z",0.0,"%")))),windowEnd="2026-01-01T00:00:00Z")
             }
         }
         val db=open()

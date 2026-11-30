@@ -41,31 +41,41 @@ internal class MetricAnalysis(val metric:Metric, history:List<Reading>, hour:Boo
         if(run.isNotEmpty()) add(run)
     }
     fun fraction(time:Long)=(time-start).toDouble()/duration
-    fun nearest(fraction:Double):Measurement? {
+    private val byTime=points.associateBy { it.time }
+    private fun slot(index:Long):Measurement {
+        val time=start+index.coerceIn(0L,expected.toLong()-1)*30_000L
+        return byTime[time] ?: Measurement(time,null)
+    }
+    fun nearest(fraction:Double):Measurement? = if(points.isEmpty()) null else
+        slot(Math.round(fraction.coerceIn(0.0,1.0)*(expected-1)))
+    fun adjacent(selected:Measurement?, direction:Int):Measurement? {
         if(points.isEmpty()) return null
-        val time=start+(duration*fraction.coerceIn(0.0,1.0)).toLong()
-        // Offer the missing grid slot rather than selecting a remote real sample.
-        val near=points.minByOrNull { abs(it.time-time) }!!
-        if(abs(near.time-time)<=15_000) return near
-        val slot=start+Math.round((time-start)/30_000.0)*30_000
-        return Measurement(slot,null)
+        if(selected==null) return slot(if(direction<0) expected.toLong()-1 else 0)
+        return slot((selected.time-start)/30_000L+direction)
     }
 }
-
 internal class Units(val metric:Metric,maximum:Double,private val locale:Locale=Locale.getDefault()) {
     private val power=listOf(1.0,1e3,1e6,1e9).indexOfLast { maximum>=it }.coerceAtLeast(0)
     private val number=NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits=2; isGroupingUsed=false }
     fun format(value:Double?):String {
-        if(value==null) return if(metric==Metric.AVAILABILITY) "UNKNOWN" else "—"
+        val ru=locale.language=="ru"
+        if(value==null) return if(metric==Metric.AVAILABILITY) (if(ru) "НЕИЗВЕСТНО" else "UNKNOWN") else "—"
         return when(metric) {
-            Metric.NETWORK -> number.format(value/listOf(1.0,1e3,1e6,1e9)[power])+" "+listOf("B/s","KB/s","MB/s","GB/s")[power]
-            Metric.UPTIME -> {
-                val minutes=(value/60).toLong()
-                val ru=locale.language=="ru"
-                if(ru) "${minutes/1440} д ${minutes/60%24} ч ${minutes%60} мин"
-                else "${minutes/1440}d ${minutes/60%24}h ${minutes%60}m"
+            Metric.NETWORK -> {
+                val labels=if(ru) listOf("Б/с","кБ/с","МБ/с","ГБ/с") else listOf("B/s","KB/s","MB/s","GB/s")
+                number.format(value/listOf(1.0,1e3,1e6,1e9)[power])+" "+labels[power]
             }
-            Metric.AVAILABILITY -> if(value==1.0) "UP" else "DOWN"
+            Metric.UPTIME -> {
+                val suffix=if(ru) listOf(" д"," ч"," мин"," с") else listOf("d","h","m","s")
+                val seconds=value.toLong()
+                when {
+                    seconds>=86400 -> "${seconds/86400}${suffix[0]} ${seconds/3600%24}${suffix[1]} ${seconds/60%60}${suffix[2]}"
+                    seconds>=3600 -> "${seconds/3600}${suffix[1]} ${seconds/60%60}${suffix[2]}"
+                    seconds>=60 -> "${seconds/60}${suffix[2]} ${seconds%60}${suffix[3]}"
+                    else -> number.format(value)+suffix[3]
+                }
+            }
+            Metric.AVAILABILITY -> if(value==1.0) (if(ru) "ДОСТУПЕН" else "UP") else (if(ru) "НЕДОСТУПЕН" else "DOWN")
             else -> number.format(value)+"%"
         }
     }
