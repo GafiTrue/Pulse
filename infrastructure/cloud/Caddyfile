@@ -1,0 +1,22 @@
+{$PULSE_DEMO_DOMAIN} {
+	@demo {
+		remote_ip {$PULSE_DEMO_CLIENT_CIDRS}
+		method GET
+		path /health /v1/servers
+	}
+	@metrics {
+		remote_ip {$PULSE_DEMO_CLIENT_CIDRS}
+		method GET
+		path_regexp ^/v1/servers/[a-z][a-z0-9_-]{0,63}/metrics$
+	}
+
+	handle @demo {
+		reverse_proxy rate-proxy:8080
+	}
+	handle @metrics {
+		reverse_proxy rate-proxy:8080
+	}
+	handle {
+		respond 403
+	}
+}

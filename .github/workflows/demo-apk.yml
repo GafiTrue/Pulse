@@ -1,0 +1,66 @@
+name: Cloud demo APK
+on:
+  workflow_dispatch:
+    inputs:
+      backend_url:
+        description: HTTPS origin of the provisioned demo
+        required: true
+        type: string
+  push:
+    branches: [infra/pulse-cloud-demo]
+permissions:
+  contents: read
+jobs:
+  apk:
+    if: inputs.backend_url != '' || vars.PULSE_DEMO_BACKEND_URL != ''
+    runs-on: ubuntu-24.04
+    environment: pulse-demo
+    env:
+      BACKEND_URL: ${{ inputs.backend_url || vars.PULSE_DEMO_BACKEND_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate HTTPS origin
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from urllib.parse import urlsplit
+
+          value = os.environ["BACKEND_URL"]
+          origin = urlsplit(value)
+          if not re.fullmatch(r"https://[a-zA-Z0-9.-]+/?", value) or "." not in (origin.hostname or ""):
+              raise SystemExit("Provide an HTTPS DNS origin without credentials, port, path, or query.")
+          PY
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"'
+      - name: Assemble the demo release variant
+        working-directory: android
+        run: ./gradlew --no-daemon -PpulseDemo=true "-PpulseBackendUrl=$BACKEND_URL" :app:assembleRelease
+      - name: Sign and verify the demo APK
+        env:
+          KEYSTORE_B64: ${{ secrets.PULSE_DEMO_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.PULSE_DEMO_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Missing demo signing keystore}"
+          : "${SIGNING_PASSWORD:?Missing demo signing password}"
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key"
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          "$tools/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/demo-aligned.apk"
+          mkdir -p demo-apk
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias pulse-demo \
+            --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD \
+            --out demo-apk/pulse-cloud-demo.apk "$RUNNER_TEMP/demo-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs demo-apk/pulse-cloud-demo.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-cloud-demo-apk
+          path: demo-apk/pulse-cloud-demo.apk
+          if-no-files-found: error
+          retention-days: 14

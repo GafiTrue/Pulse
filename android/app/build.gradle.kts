@@ -11,7 +11,7 @@ android {
     compileSdk = 34
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        applicationId = "dev.pulse.app"
+        applicationId = if (providers.gradleProperty("pulseDemo").orNull == "true") "dev.pulse.app.demo" else "dev.pulse.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

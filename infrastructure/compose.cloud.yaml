@@ -1,0 +1,35 @@
+services:
+  backend:
+    ports: !reset []
+    restart: unless-stopped
+  prometheus:
+    restart: unless-stopped
+  node-exporter:
+    restart: unless-stopped
+  gateway:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    environment:
+      PULSE_DEMO_DOMAIN: ${PULSE_DEMO_DOMAIN:?Set the demo DNS hostname}
+      PULSE_DEMO_CLIENT_CIDRS: ${PULSE_DEMO_CLIENT_CIDRS:?Set the approved tester networks}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./cloud/Caddyfile:/etc/caddy/Caddyfile:ro
+      - demo-certs:/data
+      - demo-caddy-config:/config
+    depends_on:
+      - rate-proxy
+  rate-proxy:
+    image: nginx:1.30.8-alpine
+    restart: unless-stopped
+    volumes:
+      - ./cloud/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  demo-certs:
+  demo-caddy-config:
