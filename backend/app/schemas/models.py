@@ -69,6 +69,7 @@ class MetricSeries(Contract):
 class MetricsResponse(Contract):
     server_id: TargetId
     window: Window
+    window_end: Timestamp
     series: list[MetricSeries]
 
 

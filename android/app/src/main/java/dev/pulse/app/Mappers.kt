@@ -10,21 +10,30 @@ internal fun ServerDto.entity(window:String):ServerEntity {
     return ServerEntity(window,id,ServerStatus.valueOf(status.uppercase(Locale.ROOT)).name)
 }
 internal fun MetricsDto.entities(target:String,expected:String):List<MetricEntity> {
-    require(id==target && window==expected)
+    require(id==target && window==expected && window in setOf("15m","1h"))
     val units=mapOf("cpu" to "%","ram" to "%","disk" to "%","network" to "bytes/s","uptime" to "seconds","availability" to "boolean")
     val limit=if(window=="1h") 121 else 31
-    val grid=sortedMapOf<Long,MutableMap<String,Double?>>()
+    fun aligned(raw:String):Long {
+        val time=Instant.parse(raw)
+        require(time.nano==0 && time.epochSecond % 30L==0L)
+        return time.toEpochMilli()
+    }
+    // Older servers return a complete 30-second grid without window_end.
+    val anchor=windowEnd ?: requireNotNull(series.firstOrNull { it.points.size==limit }?.points?.last()?.timestamp)
+    val end=aligned(anchor)
+    val start=end-(limit-1)*30_000L
+    val grid=(start..end step 30_000L).associateWith { mutableMapOf<String,Double?>() }
     require(series.distinctBy { it.metric }.size==series.size)
     for(s in series) {
         require(s.metric in units && s.points.size<=limit)
         var previous=Long.MIN_VALUE
         for(p in s.points) {
-            val stamp=Instant.parse(p.timestamp).toEpochMilli()
-            require(stamp>previous && p.unit==units[s.metric])
+            val stamp=aligned(p.timestamp)
+            require(stamp>previous && stamp in grid && p.unit==units[s.metric])
             previous=stamp
             val v=p.value
             require(v==null || (v.isFinite() && v>=0 && (p.unit!="%" || v<=100) && (p.unit!="boolean" || v==0.0 || v==1.0)))
-            grid.getOrPut(stamp){mutableMapOf()}[s.metric]=v
+            grid.getValue(stamp)[s.metric]=v
         }
     }
     require(grid.size<=limit)

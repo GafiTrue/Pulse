@@ -1,5 +1,8 @@
 """Live acceptance on the installed APK and the runner's isolated Compose project."""
 import re
+import sqlite3
+import tempfile
+from datetime import datetime, timezone
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -47,6 +50,57 @@ def launch():
     adb("shell","am","start","-W","-n",APP+"/.MainActivity")
 
 
+def chart(metric):
+    def canvas(tree):
+        return next((n for n in tree.iter("node") if n.get("content-desc")==metric), None)
+    tree=wait(lambda t: canvas(t) is not None)
+    return list(map(int,re.findall(r"\d+",canvas(tree).attrib["bounds"])))
+
+
+def choose_sample(metric):
+    l,t,r,b=chart(metric)
+    adb("shell","input","swipe",str(r-8),str((t+b)//2),str(r-2),str((t+b)//2),"300")
+    wait(lambda tree: any(n.get("text","").startswith("Selected:") for n in tree.iter("node")))
+
+
+def last_room_sample(window):
+    # Read the installed debug APK's real DB (including committed WAL pages).
+    names=adb("shell","run-as",APP,"ls","databases").decode().split()
+    name=next(n for n in names if n.startswith("pulse-") and n.endswith(".db"))
+    with tempfile.TemporaryDirectory() as tmp:
+        for file in (name,name+"-wal"):
+            if file in names:
+                (Path(tmp)/file).write_bytes(adb("exec-out","run-as",APP,"cat","databases/"+file))
+        with sqlite3.connect(Path(tmp)/name) as db:
+            return db.execute("""SELECT s.updated,m.stamp,m.availability FROM SyncEntity s
+                JOIN MetricEntity m ON m.window=s.window WHERE s.window=? AND m.id='demo-node'
+                ORDER BY m.stamp DESC LIMIT 1""",(window,)).fetchone()
+
+
+def time_label(ms):
+    return datetime.fromtimestamp(ms/1000,timezone.utc).strftime("%I:%M:%S %p").lstrip("0")
+
+
+def verify_selection(window, offline=False):
+    expected_status="Offline · backend unavailable · Stale data" if offline else "Online"
+    wait(lambda t: label(t,expected_status) is not None and label(t,window+" ▾") is not None)
+    l,t,r,b=chart("Availability")
+    adb("shell","input","tap",str(r-1),str((t+b)//2))
+    version,stamp,value=last_room_sample(window)
+    expected="Selected: "+time_label(stamp)+" · "+{1:"UP",0:"DOWN",None:"UNKNOWN"}[value]
+    tree=wait(lambda t: label(t,expected) is not None)
+    assert time_label(version) in updated(tree), (updated(tree),version)
+    print(window,expected_status,version,expected,flush=True)
+    return version,stamp,value
+
+def theme(name):
+    tree=wait(lambda t:any(n.get("content-desc")==name+" theme" for n in t.iter("node")))
+    node=next(n for n in tree.iter("node") if n.get("content-desc")==name+" theme")
+    l,t,r,b=map(int,re.findall(r"\d+",node.attrib["bounds"]))
+    adb("shell","input","tap",str((l+r)//2),str((t+b)//2))
+    time.sleep(.5)
+
+
 out = Path("screenshots")
 out.mkdir(exist_ok=True)
 adb("shell","wm","size","640x1280")
@@ -64,6 +118,23 @@ for _ in range(10):
 else:
     raise RuntimeError("No live utilization measurement")
 (out/"online.png").write_bytes(adb("exec-out","screencap","-p"))
+tap("Servers")
+tap("demo-node")
+for metric in ("CPU","RAM","Disk","Network","Uptime","Availability"):
+    tap(metric)
+    choose_sample(metric)
+tap("15m ▾")
+tap("1h")
+chart("Availability")
+verify_selection("1h")
+theme("Light")
+(out/"metrics-light.png").write_bytes(adb("exec-out","screencap","-p"))
+theme("Dark")
+(out/"metrics-dark.png").write_bytes(adb("exec-out","screencap","-p"))
+tap("1h ▾")
+tap("15m")
+verify_selection("15m")
+tap("Dashboard")
 subprocess.run(COMPOSE+["stop","node-exporter"],check=True)
 time.sleep(22)
 tap("Refresh")
@@ -72,6 +143,7 @@ tap("Servers")
 wait(lambda t: label(t,"demo-node") is not None and label(t,"Unavailable") is not None)
 tap("Dashboard")
 before = updated(wait(lambda t: updated(t) is not None))
+before_history=last_room_sample("15m")
 subprocess.run(COMPOSE+["stop","backend"],check=True)
 tap("Refresh")
 offline = "Offline · backend unavailable · Stale data"
@@ -82,6 +154,12 @@ adb("shell","am","force-stop",APP)
 launch()
 wait(cached)
 (out/"offline.png").write_bytes(adb("exec-out","screencap","-p"))
+tap("Servers")
+tap("demo-node")
+tap("Availability")
+assert verify_selection("15m", offline=True)==before_history
+(out/"metrics-offline.png").write_bytes(adb("exec-out","screencap","-p"))
+tap("Dashboard")
 subprocess.run(COMPOSE+["up","-d","--wait","node-exporter","backend"],check=True)
 time.sleep(15)
 adb("shell","input","swipe","320","285","320","940","700")
@@ -90,7 +168,7 @@ tap("Servers")
 wait(lambda t: label(t,"demo-node") is not None and label(t,"Available") is not None)
 print("Live metrics, exporter DOWN, preserved offline timestamp across process restart, recovery UP: PASS")
 tap("demo-node")
-wait(lambda t: label(t,"CPU utilization") is not None)
+chart("CPU")
 adb("shell","input","keyevent","4")
 tap("Incidents")
 wait(lambda t: label(t,"Incident history will appear when the service is connected.") is not None)
