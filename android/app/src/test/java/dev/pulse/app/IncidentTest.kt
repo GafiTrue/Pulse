@@ -1,0 +1,55 @@
+package dev.pulse.app
+
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class IncidentTest {
+    private val source=IncidentDto("b7e17936-5678-4321-abcd-1234567890ab","1234567890abcdef","TargetDown",
+        "demo-node","critical","active","Exporter down","", "2026-11-30T10:00:00Z",null,false,null)
+
+    @Test fun validatesLifecycleAndAcknowledgement() {
+        assertNull(source.row().acknowledgedAt)
+        assertThrows(IllegalArgumentException::class.java) { source.copy(status="resolved").row() }
+        assertThrows(IllegalArgumentException::class.java) { source.copy(acknowledged=true).row() }
+        assertEquals(1796032800000L,source.row().start)
+    }
+
+    @Test fun pendingFailureAndConfirmedAcknowledgement()=runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repo=object:IncidentRepository {
+                override val cache=MutableStateFlow(IncidentCache(true,listOf(source.row())))
+                var fail=true
+                override suspend fun refresh() { if(fail) throw java.io.IOException() }
+                override suspend fun acknowledge(id:String,token:String) {
+                    delay(30)
+                    if(fail) throw java.io.IOException()
+                    cache.value=IncidentCache(true,listOf(source.copy(acknowledged=true,
+                        ack="2026-11-30T10:01:00Z").row()))
+                }
+            }
+            val vm=IncidentViewModel(repo)
+            try {
+                runCurrent()
+                assertTrue(vm.state.value.error)
+                assertEquals(1,vm.state.value.rows.size)
+                vm.acknowledge(source.id,"ignored")
+                runCurrent()
+                assertTrue(vm.state.value.ackPending)
+                assertFalse(vm.state.value.ackSuccess)
+                advanceUntilIdle()
+                assertTrue(vm.state.value.ackError)
+                repo.fail=false
+                vm.acknowledge(source.id,"ignored")
+                advanceUntilIdle()
+                assertTrue(vm.state.value.ackSuccess)
+                assertNotNull(vm.state.value.rows.single().acknowledgedAt)
+            } finally { vm.viewModelScope.cancel();runCurrent() }
+        } finally { Dispatchers.resetMain() }
+    }
+}

@@ -1,0 +1,125 @@
+package dev.pulse.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+
+@Composable private fun IncidentRow.severityLabel()=stringResource(when(severity) {
+    "critical" -> R.string.inc_critical
+    "warning" -> R.string.inc_warning
+    else -> R.string.inc_info
+})
+@Composable private fun IncidentRow.statusLabel()=stringResource(if(status=="active") R.string.inc_active else R.string.inc_resolved)
+
+@Composable internal fun IncidentStatus(state:IncidentState) {
+    if(state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(state.error) Text(stringResource(if(state.synced) R.string.inc_cached else R.string.inc_unavailable),color=Muted)
+}
+
+@Composable internal fun IncidentDashboard(state:IncidentState, open:()->Unit) {
+    val active=state.rows.filter { it.status=="active" }
+    val top=active.minByOrNull { listOf("critical","warning","info").indexOf(it.severity) }
+    Panel(Modifier.clickable(onClick=open),if(top?.severity=="critical") Red else Violet) {
+        Text(stringResource(R.string.incidents),style=Title)
+        IncidentStatus(state)
+        if(state.synced) Text(stringResource(R.string.inc_active_count,active.size),color=Muted)
+        if(top!=null) Text(top.summary.ifBlank { top.alert })
+    }
+}
+
+@Composable internal fun IncidentFeed(state:IncidentState, refresh:()->Unit, open:(String)->Unit) {
+    var active by rememberSaveable { mutableStateOf(true) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var severity by rememberSaveable { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
+    val activeRows=state.rows.filter { it.status=="active" }
+    Row {
+        Text(stringResource(R.string.incidents),Modifier.weight(1f),style=Title)
+        TextButton(onClick=refresh) { Text(stringResource(R.string.refresh)) }
+    }
+    IncidentStatus(state)
+    if(state.synced) Text(stringResource(R.string.inc_counts,activeRows.size,
+        activeRows.count { it.severity=="critical" },state.rows.size-activeRows.size),color=Muted)
+    TabRow(selectedTabIndex=if(active) 0 else 1) {
+        Tab(active,{active=true},text={Text(stringResource(R.string.inc_active))})
+        Tab(!active,{active=false},text={Text(stringResource(R.string.inc_resolved))})
+    }
+    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
+        label={Text(stringResource(R.string.inc_search))})
+    Box {
+        val labels=listOf(R.string.inc_all,R.string.inc_critical,R.string.inc_warning,R.string.inc_info)
+        val values=listOf("","critical","warning","info")
+        TextButton({menu=true}) { Text(stringResource(labels[values.indexOf(severity)])+" ▾") }
+        DropdownMenu(menu,{menu=false}) {
+            values.forEachIndexed { i,v ->
+                DropdownMenuItem({Text(stringResource(labels[i]))},{severity=v;menu=false})
+            }
+        }
+    }
+    val visible=state.rows.filter { row ->
+        (row.status=="active")==active && (severity.isEmpty() || severity==row.severity) &&
+            listOf(row.server,row.alert,row.summary).any { it.contains(query.trim(),ignoreCase=true) }
+    }
+    if(state.synced && visible.isEmpty()) Text(stringResource(R.string.inc_empty),color=Muted)
+    visible.forEach { row ->
+        Panel(Modifier.clickable { open(row.id) },if(row.severity=="critical") Red else Violet) {
+            Text(row.summary.ifBlank { row.alert },style=Title)
+            Text(row.server+" · "+row.severityLabel()+" · "+row.statusLabel(),color=Muted)
+            Text(DateFormat.getDateTimeInstance().format(Date(row.start))+" · "+duration(row),color=Muted)
+            if(row.acknowledgedAt!=null) Text(stringResource(R.string.inc_acknowledged),color=Accent)
+        }
+    }
+}
+
+@Composable private fun duration(row:IncidentRow):String {
+    val seconds=((row.end ?: System.currentTimeMillis())-row.start).coerceAtLeast(0)/1000
+    return stringResource(R.string.inc_duration,seconds/3600,seconds/60%60,seconds%60)
+}
+
+@Composable internal fun IncidentDetails(row:IncidentRow,state:IncidentState,server:()->Unit,ack:(String)->Unit) {
+    var dialog by remember { mutableStateOf(false) }
+    var token by remember { mutableStateOf("") }
+    val clock=DateFormat.getDateTimeInstance()
+    val pending=state.ackId==row.id && state.ackPending
+    IncidentStatus(state)
+    Panel(tint=if(row.severity=="critical") Red else Violet) {
+        Text(row.alert,style=Title)
+        Text(row.summary)
+        if(row.description.isNotBlank()) Text(row.description,color=Muted)
+        Text(row.severityLabel()+" · "+row.statusLabel(),color=Accent)
+        Text(stringResource(R.string.inc_started,clock.format(Date(row.start))))
+        row.end?.let { Text(stringResource(R.string.inc_ended,clock.format(Date(it)))) }
+        Text(duration(row),color=Muted)
+        row.acknowledgedAt?.let { Text(stringResource(R.string.inc_ack_time,clock.format(Date(it)))) }
+        if(state.ackId==row.id && state.ackError) Text(stringResource(R.string.inc_ack_error),color=MaterialTheme.colorScheme.error)
+        if(state.ackId==row.id && state.ackSuccess) Text(stringResource(R.string.inc_acknowledged),color=Accent)
+        TextButton(onClick=server) { Text(stringResource(R.string.inc_metrics,row.server)) }
+        if(row.acknowledgedAt==null && !(state.ackId==row.id && state.ackSuccess)) {
+            TextButton(onClick={dialog=true},enabled=!pending && !state.error) {
+                Text(stringResource(if(pending) R.string.inc_pending else R.string.inc_ack))
+            }
+        }
+        Text(stringResource(R.string.ai_off),color=Muted)
+    }
+    if(dialog) AlertDialog(
+        onDismissRequest={dialog=false;token=""},
+        title={Text(stringResource(R.string.inc_ack))},
+        text={OutlinedTextField(token,{token=it},label={Text(stringResource(R.string.inc_token))},singleLine=true,
+            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))},
+        confirmButton={TextButton({ack(token.trim());token="";dialog=false},enabled=token.trim().length>=32) {
+            Text(stringResource(R.string.inc_ack))
+        }},
+        dismissButton={TextButton({dialog=false;token=""}) {Text(stringResource(R.string.cancel))}}
+    )
+}
+

@@ -73,4 +73,26 @@
     <string name="next_point">Следующая точка</string>
     <string name="selected_point">Выбрано: %1$s · %2$s</string>
     <string name="sample_slot">Показатели на %1$s</string>
+    <string name="inc_critical">Критический</string>
+    <string name="inc_warning">Предупреждение</string>
+    <string name="inc_info">Информация</string>
+    <string name="inc_active">Активные</string>
+    <string name="inc_resolved">Завершённые</string>
+    <string name="inc_active_count">Активные: %1$d</string>
+    <string name="inc_counts">Активные %1$d · Критические %2$d · Завершённые %3$d</string>
+    <string name="inc_search">Поиск по серверу или правилу</string>
+    <string name="inc_all">Все уровни</string>
+    <string name="inc_empty">Подходящих инцидентов нет</string>
+    <string name="inc_cached">Офлайн · инциденты из кеша</string>
+    <string name="inc_unavailable">Лента инцидентов недоступна</string>
+    <string name="inc_acknowledged">Подтверждено</string>
+    <string name="inc_started">Начало: %1$s</string>
+    <string name="inc_ended">Завершение: %1$s</string>
+    <string name="inc_ack_time">Подтверждён: %1$s</string>
+    <string name="inc_duration">%1$d ч %2$d мин %3$d с</string>
+    <string name="inc_ack">Подтвердить</string>
+    <string name="inc_pending">Подтверждение…</string>
+    <string name="inc_ack_error">Ошибка подтверждения</string>
+    <string name="inc_token">Токен оператора</string>
+    <string name="inc_metrics">Метрики %1$s</string>
 </resources>

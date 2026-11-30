@@ -45,10 +45,19 @@ class MainActivity : ComponentActivity() {
             }
         } }
     }
+    private val incidents:IncidentViewModel by viewModels {
+        viewModelFactory { initializer {
+            val id=java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray())
+            val database=Room.databaseBuilder(applicationContext,IncidentDatabase::class.java,"incidents-$id.db").build()
+            IncidentViewModel(LiveIncidents(api(BuildConfig.BACKEND_URL),database.dao()))
+        } }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
+            val incidentState by incidents.state.collectAsStateWithLifecycle()
             val dark = state.dark ?: isSystemInDarkTheme()
             PulseTheme(dark) {
                 val bg = MaterialTheme.colorScheme.background.toArgb()
@@ -58,7 +67,7 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightStatusBars=!dark; isAppearanceLightNavigationBars=!dark
                     }
                 }
-                PulseApp(state,dark,model::theme,model::window,model::retry,model::search,model::filter,model::register,model::dismissRegistration)
+                PulseApp(state,dark,model::theme,model::window,model::retry,model::search,model::filter,model::register,model::dismissRegistration,incidentState,incidents::refresh,incidents::acknowledge)
             }
         }
     }
@@ -68,13 +77,15 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable private fun PulseApp(state: PulseState,dark: Boolean,theme:(Boolean)->Unit,
-                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit) {
+                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit, incidentState:IncidentState=IncidentState(), refreshIncidents:()->Unit={}, acknowledge:(String,String)->Unit={_,_->}) {
     val nav=rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route ?: Screen.initial.name
     fun open(screen: Screen) {
         nav.navigate(screen.name) { popUpTo(Screen.initial.name); launchSingleTop=true }
     }
+    val incidentRoute=route==Screen.Incidents.name || route.startsWith("incident/")
+    val refreshing=if(incidentRoute) incidentState.loading else state.link==Link.Loading
     val background by animateColorAsState(MaterialTheme.colorScheme.background,label="appearance")
     Surface(color=background,contentColor=Ink) {
         Column(Modifier.fillMaxSize().widthIn(max=680.dp).padding(horizontal=14.dp),
@@ -93,7 +104,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                 }
             }
             HorizontalDivider(color=Edge)
-            val pull = rememberPullRefreshState(state.link==Link.Loading,retry)
+            val pull = rememberPullRefreshState(refreshing) { if(!incidentRoute) retry(); if(incidentRoute || route==Screen.Dashboard.name) refreshIncidents() }
             Box(Modifier.weight(1f).pullRefresh(pull)) {
             NavHost(nav,Screen.initial.name) {
                 Screen.entries.forEach { screen -> composable(screen.name) {
@@ -104,7 +115,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
 
                                 Row(verticalAlignment=Alignment.CenterVertically) {
                                     Text(stringResource(if(dash) R.string.overview else R.string.servers),Modifier.weight(1f),style=Title.copy(fontSize=21.sp))
-                                    TextButton(onClick=retry) { Text(stringResource(R.string.refresh),color=Accent) }
+                                    TextButton(onClick={retry();if(dash) refreshIncidents()}) { Text(stringResource(R.string.refresh),color=Accent) }
                                 }
                                 SyncStatus(state)
                                 if(state.nodes.isEmpty() && dash) Panel { Text(stringResource(if(state.link==Link.Online) R.string.empty else state.link.label),color=Muted) }
@@ -127,7 +138,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                     val node=state.nodes.first()
                                     Text(stringResource(R.string.data_scope,node.name),style=MaterialTheme.typography.labelSmall,color=Muted)
                                     NodeMetrics(node,state.hour,window)
-                                    Feature(false) { open(Screen.Incidents) }
+
                                     Feature(true) { open(Screen.AI) }
                                 } else { ServerControls(state,search,filter,register,dismiss)
                                     if(state.visibleNodes.isEmpty()) Text(stringResource(R.string.no_matches),color=Muted)
@@ -138,11 +149,22 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                     }
                                     }
                                 }
+                                if(dash) IncidentDashboard(incidentState) { open(Screen.Incidents) }
                             }
-                            else -> Feature(screen==Screen.AI,null)
+                            Screen.Incidents -> IncidentFeed(incidentState,refreshIncidents) { nav.navigate("incident/$it") }
+                            Screen.AI -> Feature(true,null)
                         }
                     }
                 } }
+                composable("incident/{id}") { entry ->
+                    val row=incidentState.rows.firstOrNull { it.id==entry.arguments?.getString("id") }
+                    Page {
+                        TextButton(onClick={nav.popBackStack()}) { Text(stringResource(R.string.back)) }
+                        if(row!=null) IncidentDetails(row,incidentState,
+                            {nav.navigate("detail/"+row.server)},{acknowledge(row.id,it)})
+                        else IncidentStatus(incidentState)
+                    }
+                }
                 composable("detail/{id}") { back ->
                     var metric by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Metric.CPU) }
                     val node=state.nodes.firstOrNull { it.name==back.arguments?.getString("id") }
@@ -155,11 +177,11 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                     }
                 }
             }
-            PullRefreshIndicator(state.link==Link.Loading,pull,Modifier.align(Alignment.TopCenter))
+            PullRefreshIndicator(refreshing,pull,Modifier.align(Alignment.TopCenter))
             }
             Panel(Modifier.padding(bottom=5.dp)) {
                 Row(Modifier.selectableGroup()) { Screen.entries.forEachIndexed { i,screen ->
-                    val selected=route==screen.name || (route.startsWith("detail/") && screen==Screen.Servers)
+                    val selected=route==screen.name || (incidentRoute && screen==Screen.Incidents) || (route.startsWith("detail/") && screen==Screen.Servers)
                     val tint by animateColorAsState(if(selected) Accent else Muted,label="tab")
                     Column(Modifier.weight(1f).selectable(selected=selected,role=Role.Tab,onClick={open(screen)}).heightIn(min=48.dp),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {

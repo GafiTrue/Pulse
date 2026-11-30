@@ -73,4 +73,26 @@
     <string name="next_point">Next sample</string>
     <string name="selected_point">Selected: %1$s · %2$s</string>
     <string name="sample_slot">Cards at %1$s</string>
+    <string name="inc_critical">Critical</string>
+    <string name="inc_warning">Warning</string>
+    <string name="inc_info">Info</string>
+    <string name="inc_active">Active</string>
+    <string name="inc_resolved">Resolved</string>
+    <string name="inc_active_count">Active: %1$d</string>
+    <string name="inc_counts">Active %1$d · Critical %2$d · Resolved %3$d</string>
+    <string name="inc_search">Search by server or alert</string>
+    <string name="inc_all">All severities</string>
+    <string name="inc_empty">No matching incidents</string>
+    <string name="inc_cached">Offline · cached incidents</string>
+    <string name="inc_unavailable">Incident feed unavailable</string>
+    <string name="inc_acknowledged">Acknowledged</string>
+    <string name="inc_started">Started: %1$s</string>
+    <string name="inc_ended">Resolved: %1$s</string>
+    <string name="inc_ack_time">Acknowledged: %1$s</string>
+    <string name="inc_duration">%1$dh %2$dm %3$ds</string>
+    <string name="inc_ack">Acknowledge</string>
+    <string name="inc_pending">Acknowledging…</string>
+    <string name="inc_ack_error">Acknowledgement failed</string>
+    <string name="inc_token">Operator token</string>
+    <string name="inc_metrics">Metrics for %1$s</string>
 </resources>
