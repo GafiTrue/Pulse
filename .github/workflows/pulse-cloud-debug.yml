@@ -1,0 +1,69 @@
+name: Pulse cloud debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/pulse-cloud-debug]
+    paths: [.github/workflows/pulse-cloud-debug.yml, android/ci/cloud-smoke.py]
+
+permissions:
+  contents: read
+
+env:
+  PULSE_SOURCE: 321990c49eda4914e5f6a937d2db7772bfe9bbf1
+  PULSE_BACKEND_URL: https://153-51-182-113.sslip.io/
+
+jobs:
+  cloud-debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 321990c49eda4914e5f6a937d2db7772bfe9bbf1
+          path: pulse-source
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK Platform 34
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"'
+      - name: Verify cloud HTTPS before building
+        run: |
+          curl --fail --silent --show-error --max-time 15 "${PULSE_BACKEND_URL}health"
+          curl --fail --silent --show-error --max-time 15 "${PULSE_BACKEND_URL}v1/servers"
+      - name: Build debug APK from the verified P06 source
+        working-directory: pulse-source/android
+        run: |
+          test "$(git rev-parse HEAD)" = "$PULSE_SOURCE"
+          ./gradlew --no-daemon "-PpulseBackendUrl=$PULSE_BACKEND_URL" testDebugUnitTest assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/cloud-apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/cloud-apk/pulse-cloud-debug.apk"
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Confirm the installed APK reads live cloud metrics
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: |
+            adb install cloud-apk/pulse-cloud-debug.apk
+            python3 android/ci/cloud-smoke.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-cloud-debug
+          path: cloud-apk/pulse-cloud-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-cloud-debug-smoke
+          path: cloud-dashboard.png
+          if-no-files-found: error
+          retention-days: 30
