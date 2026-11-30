@@ -27,7 +27,7 @@
     <string name="empty">В снимке нет серверов</string>
     <string name="offline">Нет сети и сохранённых данных</string>
     <string name="error">Не удалось загрузить снимок</string>
-    <string name="loading">Загрузка снимка</string>
+    <string name="loading">Обновление</string>
     <string name="retry">Сбросить демо</string>
     <string name="scenario">Состояние демо</string>
     <string name="ready">Демоснимок</string>
@@ -40,10 +40,21 @@
     <string name="start60">11:00</string>
     <string name="search">Поиск по идентификатору</string>
     <string name="all_status">Все статусы</string>
-    <string name="add_demo">Добавить демоцель</string>
-    <string name="allowed_targets">Только деморежим. Доступные ID: demo-cache, demo-db.</string>
-    <string name="invalid_target">Введите ID из списка демоцелей.</string>
+    <string name="add_demo">Добавить сервер</string>
+    <string name="allowed_targets">Введите разрешённый идентификатор цели.</string>
+    <string name="invalid_target">Некорректный идентификатор.</string>
     <string name="add">Добавить</string>
     <string name="cancel">Отмена</string>
     <string name="no_matches">Подходящих серверов нет</string>
+    <string name="online">На связи</string>
+    <string name="no_network">Офлайн · нет сети</string>
+    <string name="backend_offline">Офлайн · сервер недоступен</string>
+    <string name="invalid_response">Некорректный ответ сервера</string>
+    <string name="rejected">Запрос отклонён</string>
+    <string name="stale">Данные устарели</string>
+    <string name="updated">Обновлено · %1$s</string>
+    <string name="refresh">Обновить</string>
+    <string name="network_uptime">Сеть %1$s Б/с · Время работы %2$s с</string>
+    <string name="db_error">Не удалось прочитать кеш</string>
+    <string name="registered">Сервер зарегистрирован: %1$s</string>
 </resources>

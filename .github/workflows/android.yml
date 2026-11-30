@@ -21,9 +21,11 @@ jobs:
           name: pulse-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Start real monitoring stack
+        run: docker compose -f infrastructure/compose.yaml up --build --wait backend node-exporter
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm
-      - name: Capture both themes and exercise navigation
+      - name: Verify Room, live data, exporter outage, process restart and recovery
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
@@ -31,11 +33,15 @@ jobs:
           target: default
           disable-animations: true
           script: |
-            adb install android/app/build/outputs/apk/debug/app-debug.apk
+            cd android && ./gradlew connectedDebugAndroidTest && cd ..
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             python3 android/ci/capture.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pulse-emulator-screenshots
+          name: pulse-online-offline
           path: screenshots/*.png
           if-no-files-found: error
+
+      - if: always()
+        run: docker compose -f infrastructure/compose.yaml down

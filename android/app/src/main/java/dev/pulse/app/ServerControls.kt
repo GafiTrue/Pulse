@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 
 @Composable internal fun ServerControls(state: PulseState, search:(String)->Unit,
-                                         filter:(ServerStatus?)->Unit, register:(String)->Boolean) {
+                                         filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit) {
     var dialog by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     OutlinedTextField(state.query, search, modifier=Modifier.fillMaxWidth(), singleLine=true,
@@ -27,13 +27,20 @@ import androidx.compose.ui.res.stringResource
     }
     if(dialog) {
         var input by rememberSaveable { mutableStateOf("") }
-        var invalid by rememberSaveable { mutableStateOf(false) }
-        AlertDialog(onDismissRequest={dialog=false},title={Text(stringResource(R.string.add_demo))},
+        val result=state.registration
+        fun close() { dismiss();dialog=false }
+        AlertDialog(onDismissRequest={close()},title={Text(stringResource(R.string.add_demo))},
             text={Column {
                 Text(stringResource(R.string.allowed_targets))
-                OutlinedTextField(input,{input=it;invalid=false},singleLine=true,label={Text("target_id")},
-                    isError=invalid,supportingText={if(invalid) Text(stringResource(R.string.invalid_target))})
-            }}, confirmButton={TextButton({if(register(input)) dialog=false else invalid=true}) {Text(stringResource(R.string.add))}},
-            dismissButton={TextButton({dialog=false}) { Text(stringResource(R.string.cancel)) }})
+                OutlinedTextField(input,{input=it},enabled=result !is Registration.Pending && result !is Registration.Success,singleLine=true,label={Text("target_id")},
+                    isError=result is Registration.Error)
+                when(result) {
+                    is Registration.Pending -> LinearProgressIndicator()
+                    is Registration.Error -> Text(stringResource(result.reason)+" "+result.detail,color=MaterialTheme.colorScheme.error)
+                    is Registration.Success -> Text(stringResource(R.string.registered,result.target))
+                    Registration.Idle -> Unit
+                }
+            }}, confirmButton={TextButton({if(result is Registration.Success) close() else register(input)},enabled=result !is Registration.Pending) {Text(stringResource(if(result is Registration.Success) android.R.string.ok else R.string.add))}},
+            dismissButton={TextButton({close()}) { Text(stringResource(R.string.cancel)) }})
     }
 }

@@ -1,0 +1,31 @@
+package dev.pulse.app
+
+import kotlinx.serialization.*
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import retrofit2.http.*
+import java.util.concurrent.TimeUnit
+
+@Serializable internal data class HealthDto(val status:String)
+@Serializable internal data class ServerDto(val id:String,val status:String)
+@Serializable internal data class TargetDto(@SerialName("target_id") val id:String)
+@Serializable internal data class PointDto(val timestamp:String,val value:Double?,val unit:String)
+@Serializable internal data class SeriesDto(val metric:String,val points:List<PointDto>)
+@Serializable internal data class MetricsDto(@SerialName("server_id") val id:String,val window:String,val series:List<SeriesDto>)
+@Serializable internal data class ErrorDto(val code:String,val message:String,@SerialName("request_id") val requestId:String)
+internal interface PulseApi {
+    @GET("health") suspend fun health():HealthDto
+    @GET("v1/servers") suspend fun servers():List<ServerDto>
+    @POST("v1/servers") suspend fun register(@Body target:TargetDto):ServerDto
+    @GET("v1/servers/{id}/metrics") suspend fun metrics(@Path("id") id:String,@Query("window") window:String):MetricsDto
+}
+internal val json = Json { ignoreUnknownKeys = true }
+internal fun api(url:String, timeoutMs:Long=12000):PulseApi {
+    val client=OkHttpClient.Builder().connectTimeout(minOf(3000L,timeoutMs),TimeUnit.MILLISECONDS)
+        .readTimeout(timeoutMs,TimeUnit.MILLISECONDS).callTimeout(timeoutMs,TimeUnit.MILLISECONDS).build()
+    return Retrofit.Builder().baseUrl(url).client(client)
+        .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(PulseApi::class.java)
+}

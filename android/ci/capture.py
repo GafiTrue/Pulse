@@ -1,77 +1,103 @@
-"""Exercise the installed debug APK through Android accessibility and capture the dashboard."""
-
-from pathlib import Path
+"""Live acceptance on the installed APK and the runner's isolated Compose project."""
 import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
+
+COMPOSE = ["docker", "compose", "-f", "infrastructure/compose.yaml"]
+APP = "dev.pulse.app"
 
 
 def adb(*args):
     return subprocess.check_output(["adb", *args])
 
 
-def find(label, last=False):
-    for _ in range(15):
-        adb("shell", "uiautomator", "dump", "/sdcard/pulse-ui.xml")
-        root = ET.fromstring(adb("shell", "cat", "/sdcard/pulse-ui.xml"))
-        nodes = list(root.iter("node"))
-        for element in (reversed(nodes) if last else nodes):
-            if any(label in (element.get(key) or "").splitlines() for key in ("text", "content-desc")):
-                return list(map(int, re.findall(r"\d+", element.attrib["bounds"])))
-        time.sleep(.4)
-    print([(e.get("text"), e.get("content-desc")) for e in root.iter("node")], flush=True)
-    raise RuntimeError(f"Missing accessible element: {label}")
+def ui():
+    adb("shell", "uiautomator", "dump", "/sdcard/pulse.xml")
+    return ET.fromstring(adb("shell", "cat", "/sdcard/pulse.xml"))
 
 
-def tap(label, last=False):
-    l, t, r, b = find(label, last)
-    adb("shell", "input", "tap", str((l+r)//2), str((t+b)//2))
+def label(tree, text):
+    return next((n for n in tree.iter("node") if n.get("text") == text), None)
+
+
+def wait(check, timeout=100):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        tree = ui()
+        if check(tree):
+            return tree
+        time.sleep(1)
+    raise RuntimeError([n.get("text") for n in tree.iter("node")])
+
+
+def tap(text):
+    tree = wait(lambda t: label(t,text) is not None)
+    bounds = label(tree,text).attrib["bounds"]
+    l,t,r,b = map(int,re.findall(r"\d+",bounds))
+    adb("shell","input","tap",str((l+r)//2),str((t+b)//2))
+
+
+def updated(tree):
+    return next((n.get("text") for n in tree.iter("node") if n.get("text","").startswith("Last updated")), None)
 
 
 def launch():
-    adb("shell", "am", "start", "-W", "-n", "dev.pulse.app/.MainActivity")
+    adb("shell","am","start","-W","-n",APP+"/.MainActivity")
 
 
 out = Path("screenshots")
 out.mkdir(exist_ok=True)
-adb("shell", "wm", "size", "640x1280")
-adb("shell", "wm", "density", "240")
+adb("shell","wm","size","640x1280")
+adb("shell","wm","density","240")
 launch()
-for theme in ("Light", "Dark"):
-    tap(theme + " theme")
-    find("Infrastructure overview")
-    time.sleep(.5)
-    (out / (theme.lower()+".png")).write_bytes(adb("exec-out", "screencap", "-p"))
-adb("shell", "am", "force-stop", "dev.pulse.app")
-launch()
-find("Infrastructure overview")
+wait(lambda t: label(t,"Online") is not None and label(t,"Metrics for demo-node") is not None)
+# The range ends on a 30-second UTC grid. Wait for the exporter rate calculation.
+for _ in range(10):
+    tree = ui()
+    values = [n.get("text","") for n in tree.iter("node")]
+    if any(re.fullmatch(r"\d+%",v) and v not in ("100%","50%","0%") for v in values):
+        break
+    time.sleep(6)
+    tap("Refresh")
+else:
+    raise RuntimeError("No live utilization measurement")
+(out/"online.png").write_bytes(adb("exec-out","screencap","-p"))
+subprocess.run(COMPOSE+["stop","node-exporter"],check=True)
+time.sleep(22)
+tap("Refresh")
+wait(lambda t: label(t,"Online") is not None)
 tap("Servers")
-tap("Search by target ID")
-adb("shell", "input", "text", "worker-03")
-adb("shell", "input", "keyevent", "4")
-tap("worker-03", last=True)
-find("No measurements")
-adb("shell", "input", "keyevent", "4")
-tap("Incidents")
-find("Incident history will appear when the service is connected.")
-tap("AI")
-find("AI analysis will become available when diagnostics are connected.")
-
-adb("shell", "cmd", "locale", "set-app-locales", "dev.pulse.app", "--locales", "ru-RU")
-adb("shell", "am", "force-stop", "dev.pulse.app")
+wait(lambda t: label(t,"demo-node") is not None and label(t,"Unavailable") is not None)
+tap("Dashboard")
+before = updated(wait(lambda t: updated(t) is not None))
+subprocess.run(COMPOSE+["stop","backend"],check=True)
+tap("Refresh")
+offline = "Offline · backend unavailable · Stale data"
+def cached(t):
+    return label(t,offline) is not None and updated(t)==before and label(t,"Metrics for demo-node") is not None
+wait(cached)
+adb("shell","am","force-stop",APP)
 launch()
-find("Обзор инфраструктуры")
-for theme, label in (("light", "Светлая тема"), ("dark", "Тёмная тема")):
-    tap(label)
-    find("Демоснимок · 12:00 UTC")
-    time.sleep(.5)
-    (out / ("ru-" + theme + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
-tap("Серверы")
-tap("Добавить демоцель")
-tap("target_id")
-adb("shell", "input", "text", "demo-cache")
-adb("shell", "input", "keyevent", "4")
-tap("Добавить")
-tap("demo-cache", last=True)
-find("Нет измерений")
+wait(cached)
+(out/"offline.png").write_bytes(adb("exec-out","screencap","-p"))
+subprocess.run(COMPOSE+["up","-d","--wait","node-exporter","backend"],check=True)
+time.sleep(15)
+adb("shell","input","swipe","320","285","320","940","700")
+wait(lambda t: label(t,"Online") is not None and updated(t)!=before)
+tap("Servers")
+wait(lambda t: label(t,"demo-node") is not None and label(t,"Available") is not None)
+print("Live metrics, exporter DOWN, preserved offline timestamp across process restart, recovery UP: PASS")
+tap("demo-node")
+wait(lambda t: label(t,"CPU utilization") is not None)
+adb("shell","input","keyevent","4")
+tap("Incidents")
+wait(lambda t: label(t,"Incident history will appear when the service is connected.") is not None)
+tap("AI")
+wait(lambda t: label(t,"AI analysis will become available when diagnostics are connected.") is not None)
+adb("shell","cmd","locale","set-app-locales",APP,"--locales","ru-RU")
+adb("shell","am","force-stop",APP)
+launch()
+wait(lambda t: label(t,"Обзор инфраструктуры") is not None and label(t,"Метрики demo-node") is not None)
+print("Pull-to-refresh recovery, details, Incidents, AI and Russian dashboard: PASS")
