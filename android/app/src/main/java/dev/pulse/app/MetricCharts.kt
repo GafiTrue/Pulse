@@ -9,7 +9,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -24,6 +23,7 @@ import java.util.Date
 @Composable internal fun MetricDetails(node:Node,hour:Boolean,window:(Boolean)->Unit,active:Metric,select:(Metric)->Unit) {
 
     val analysis=remember(node.history,active,hour){MetricAnalysis(active,node.history,hour)}
+    val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     Text(stringResource(node.status.label),color=Accent)
     node.history.lastOrNull()?.let { row ->
         Text(stringResource(R.string.sample_slot,DateFormat.getDateTimeInstance().format(Date(row.time))),style=MaterialTheme.typography.labelSmall,color=Muted)
@@ -37,14 +37,14 @@ import java.util.Date
                     Panel(Modifier.weight(1f).selectable(active==metric,role=Role.Tab,onClick={select(metric)}),
                         if(active==metric) Violet else Color.Transparent) {
                         Text(stringResource(metric.title),style=MaterialTheme.typography.labelMedium,color=androidx.compose.ui.graphics.lerp(Muted,Accent,tint))
-                        Text(Units(metric,value ?: 0.0).format(value),style=MaterialTheme.typography.bodySmall,color=Muted)
+                        Text(Units(metric,value ?: 0.0,locale).format(value),style=MaterialTheme.typography.bodySmall,color=Muted)
                     }
                 }
             }
         }
     }
     MetricPlot(analysis,hour,window,true)
-    val units=Units(active,analysis.maximum ?: 0.0)
+    val units=Units(active,analysis.maximum ?: 0.0,locale)
     val clock=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM)
     Panel {
         if(active==Metric.AVAILABILITY) {
@@ -62,7 +62,8 @@ import java.util.Date
 }
 
 @Composable internal fun MetricPlot(a:MetricAnalysis,hour:Boolean,window:(Boolean)->Unit,details:Boolean) {
-    val units=remember(a){Units(a.metric,a.maximum ?: 0.0)}
+    val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val units=remember(a,locale){Units(a.metric,a.maximum ?: 0.0,locale)}
     val clock=DateFormat.getTimeInstance(DateFormat.MEDIUM)
     val grid=Edge
     var picked by remember(a) { mutableStateOf<Measurement?>(null) }
@@ -85,6 +86,10 @@ import java.util.Date
             Row {
                 Column(Modifier.height(if(details) 126.dp else 94.dp),verticalArrangement=Arrangement.SpaceBetween) {
                     Text(units.format(a.ceiling),style=MaterialTheme.typography.labelSmall,color=Muted)
+                    if(a.metric!=Metric.AVAILABILITY) {
+                        val mid=units.format(a.ceiling/2)
+                        if(mid!=units.format(0.0) && mid!=units.format(a.ceiling)) Text(mid,style=MaterialTheme.typography.labelSmall,color=Muted)
+                    }
                     Text(units.format(0.0),style=MaterialTheme.typography.labelSmall,color=Muted)
                 }
                 Spacer(Modifier.width(6.dp))

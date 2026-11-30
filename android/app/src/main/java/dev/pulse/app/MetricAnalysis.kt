@@ -2,7 +2,6 @@ package dev.pulse.app
 
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.abs
 
 internal enum class Metric(val title:Int, val read:(Reading)->Double?) {
     CPU(R.string.metric_cpu, Reading::cpu), RAM(R.string.metric_ram, Reading::ram),
