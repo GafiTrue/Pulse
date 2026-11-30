@@ -72,4 +72,5 @@
     <string name="previous_point">Предыдущая точка</string>
     <string name="next_point">Следующая точка</string>
     <string name="selected_point">Выбрано: %1$s · %2$s</string>
+    <string name="sample_slot">Показатели на %1$s</string>
 </resources>

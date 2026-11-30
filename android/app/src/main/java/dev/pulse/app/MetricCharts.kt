@@ -21,17 +21,20 @@ import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
 
-@Composable internal fun MetricDetails(node:Node,hour:Boolean,window:(Boolean)->Unit) {
-    var active by rememberSaveable(node.name) { mutableStateOf(Metric.CPU) }
+@Composable internal fun MetricDetails(node:Node,hour:Boolean,window:(Boolean)->Unit,active:Metric,select:(Metric)->Unit) {
+
     val analysis=remember(node.history,active,hour){MetricAnalysis(active,node.history,hour)}
     Text(stringResource(node.status.label),color=Accent)
+    node.history.lastOrNull()?.let { row ->
+        Text(stringResource(R.string.sample_slot,DateFormat.getDateTimeInstance().format(Date(row.time))),style=MaterialTheme.typography.labelSmall,color=Muted)
+    }
     Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Metric.entries.chunked(3).forEach { row ->
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 row.forEach { metric ->
                     val value=node.history.lastOrNull()?.let(metric.read)
                     val tint by animateFloatAsState(if(active==metric) 1f else 0f,label="metric")
-                    Panel(Modifier.weight(1f).selectable(active==metric,role=Role.Tab,onClick={active=metric}),
+                    Panel(Modifier.weight(1f).selectable(active==metric,role=Role.Tab,onClick={select(metric)}),
                         if(active==metric) Violet else Color.Transparent) {
                         Text(stringResource(metric.title),style=MaterialTheme.typography.labelMedium,color=androidx.compose.ui.graphics.lerp(Muted,Accent,tint))
                         Text(Units(metric,value ?: 0.0).format(value),style=MaterialTheme.typography.bodySmall,color=Muted)

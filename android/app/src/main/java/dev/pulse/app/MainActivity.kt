@@ -144,13 +144,14 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                     }
                 } }
                 composable("detail/{id}") { back ->
+                    var metric by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Metric.CPU) }
                     val node=state.nodes.firstOrNull { it.name==back.arguments?.getString("id") }
                     Page {
                         TextButton(onClick={nav.popBackStack()}) { Text("‹ "+stringResource(R.string.servers)) }
                         Text(node?.name ?: stringResource(R.string.unknown),style=Title)
                         SyncStatus(state)
                         TextButton(onClick=retry) { Text(stringResource(R.string.refresh)) }
-                        if(node!=null) { MetricDetails(node,state.hour,window) }
+                        if(node!=null) { MetricDetails(node,state.hour,window,metric) { metric=it } }
                     }
                 }
             }
