@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ci/pulse-cloud-debug]
-    paths: [.github/workflows/pulse-cloud-debug.yml, android/ci/cloud-smoke.py]
+    paths: [.github/workflows/pulse-cloud-debug.yml, android/ci/cloud-smoke.py, android/ci/verify-cloud.sh, android/ci/CloudTlsProbe.kt]
 
 permissions:
   contents: read
@@ -58,17 +58,7 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: |
-            adb install cloud-apk/pulse-cloud-debug.apk
-            if ! python3 android/ci/cloud-smoke.py; then
-              cp android/ci/CloudTlsProbe.kt pulse-source/android/app/src/androidTest/java/dev/pulse/app/
-              cd pulse-source/android
-              ./gradlew --no-daemon "-PpulseBackendUrl=$PULSE_BACKEND_URL" \
-                -Pandroid.testInstrumentationRunnerArguments.class=dev.pulse.app.CloudTlsProbe \
-                connectedDebugAndroidTest || true
-              find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} \;
-              exit 1
-            fi
+          script: bash android/ci/verify-cloud.sh
       - uses: actions/upload-artifact@v4
         with:
           name: pulse-cloud-debug-smoke
