@@ -27,6 +27,7 @@ internal interface PulseApi {
     @POST("v1/servers") suspend fun register(@Body target:TargetDto):ServerDto
     @GET("v1/servers/{id}/metrics") suspend fun metrics(@Path("id") id:String,@Query("window") window:String):MetricsDto
 }
+internal const val DIAGNOSIS_TIMEOUT_MS = 60000L
 internal val json = Json { ignoreUnknownKeys = true }
 internal fun api(url:String, timeoutMs:Long=12000, credential:()->String?={null}):PulseApi {
     val client=OkHttpClient.Builder().connectTimeout(minOf(3000L,timeoutMs),TimeUnit.MILLISECONDS)

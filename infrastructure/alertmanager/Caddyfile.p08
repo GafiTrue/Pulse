@@ -1,0 +1,22 @@
+153-51-182-113.sslip.io {
+	@read {
+		method GET HEAD
+		path_regexp pulseRead ^/(health|v1/servers(/[a-z][a-z0-9_-]{0,63}/metrics)?|v1/incidents(/[0-9a-fA-F-]{36}(/diagnosis)?)?)$
+	}
+	handle @read {
+		reverse_proxy 127.0.0.1:8000
+	}
+	@write {
+		method POST
+		path_regexp pulseWrite ^/v1/(servers|incidents/[0-9a-fA-F-]{36}/(ack|diagnosis))$
+	}
+	handle @write {
+		request_body {
+			max_size 8KB
+		}
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle {
+		respond 404
+	}
+}

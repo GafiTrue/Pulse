@@ -52,7 +52,7 @@ jobs:
           path: screenshots/*.png
           if-no-files-found: error
 
-      - name: Build P07 cloud debug APK
+      - name: Build cloud debug APK
         working-directory: android
         run: |
           ./gradlew --no-daemon -PpulseBackendUrl=https://153-51-182-113.sslip.io/ :app:assembleDebug

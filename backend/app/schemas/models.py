@@ -109,10 +109,17 @@ class Hypothesis(Contract):
     uncertainty: str
 
 
+class MetricCoverage(Contract):
+    expected: int
+    received: int
+
+
 class DiagnosticResponse(Contract):
     mode: Literal["live", "fixture"]
     generated_at: Timestamp
     summary: str = ""
+    telemetry: Literal["complete", "partial", "no_history", "unavailable", "unknown"] = "unknown"
+    coverage: dict[str, MetricCoverage] = Field(default_factory=dict)
     observations: dict[str, dict[str, str | int | float | None]] = Field(default_factory=dict)
     hypotheses: list[Hypothesis]
     manual_commands: list[str] = Field(default_factory=list)

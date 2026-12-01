@@ -12,6 +12,7 @@ from app.services.diagnostic_llm import ProviderError
 from app.services.diagnostics import build, collect
 
 router = APIRouter(prefix="/v1/incidents/{id}/diagnosis")
+DIAGNOSIS_WORK_TIMEOUT = 40
 
 
 @router.get("", response_model=DiagnosticResponse)
@@ -30,14 +31,18 @@ async def diagnose(id: UUID, request: Request, prom=Depends(client)):
         raise HTTPException(404, "Unknown incident")
     lease, conflict = await run_in_threadpool(diagnostics.acquire, id)
     if conflict:
-        return error(request, 409 if conflict == "diagnosis_in_progress" else 429, conflict,
+        status = {"diagnosis_in_progress": 409, "diagnosis_invalid_budget": 503}.get(conflict, 429)
+        return error(request, status, conflict,
                      "Diagnosis already running or temporarily limited")
     result = None
     try:
-        related = await run_in_threadpool(incidents.list_incidents, None, None, incident.server_id, 20, 0)
-        context = await run_in_threadpool(collect, incident, prom, related)
-        result = await build(incident, *context)
+        with anyio.fail_after(DIAGNOSIS_WORK_TIMEOUT):
+            related = await anyio.to_thread.run_sync(incidents.related, incident, abandon_on_cancel=True)
+            context = await anyio.to_thread.run_sync(collect, incident, prom, related, abandon_on_cancel=True)
+            result = await build(incident, *context)
         return result
+    except TimeoutError:
+        return error(request, 504, "diagnosis_timeout", "Diagnosis deadline exceeded")
     except ProviderError as exc:
         return error(request, exc.status, exc.code, "Diagnosis could not be generated")
     finally:

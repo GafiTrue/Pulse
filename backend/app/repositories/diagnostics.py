@@ -1,3 +1,4 @@
+import os
 import time
 from uuid import uuid4
 
@@ -13,6 +14,12 @@ def table(db):
 
 def acquire(id):
     now = time.time()
+    try:
+        daily_limit = int(os.getenv("PULSE_LLM_DAILY_LIMIT", "30"))
+        if not 0 <= daily_limit <= 10000:
+            raise ValueError
+    except ValueError:
+        return None, "diagnosis_invalid_budget"
     key = str(id)
     with database() as db:
         table(db)
@@ -22,10 +29,12 @@ def acquire(id):
             return None, "diagnosis_in_progress"
         if row and now - row["started"] < 30:
             return None, "diagnosis_cooldown"
-        db.execute("DELETE FROM diagnostic_budget WHERE started<?", (now - 60,))
-        recent = db.execute("SELECT COUNT(*) FROM diagnostic_budget").fetchone()[0]
+        db.execute("DELETE FROM diagnostic_budget WHERE started<?", (now - 86400,))
+        recent = db.execute("SELECT COUNT(*) FROM diagnostic_budget WHERE started>=?", (now - 60,)).fetchone()[0]
         if recent >= 5:
             return None, "diagnosis_rate_limit"
+        if db.execute("SELECT COUNT(*) FROM diagnostic_budget").fetchone()[0] >= daily_limit:
+            return None, "diagnosis_daily_limit"
         lease = uuid4().hex
         db.execute("INSERT INTO diagnostic_budget VALUES(?)", (now,))
         db.execute("""INSERT INTO diagnostic(id,lease,started) VALUES(?,?,?)

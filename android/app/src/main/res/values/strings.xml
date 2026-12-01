@@ -120,4 +120,11 @@
     <string name="diagnosis_checks">Recommended checks</string>
     <string name="diagnosis_limits">Limitations</string>
     <string name="diagnosis_commands">Manual commands</string>
+    <string name="diagnosis_access">Diagnosis access</string>
+    <string name="diagnosis_complete">Complete telemetry</string>
+    <string name="diagnosis_partial">Partial telemetry</string>
+    <string name="diagnosis_no_history">No historical measurements</string>
+    <string name="diagnosis_unavailable">Prometheus unavailable</string>
+    <string name="diagnosis_unknown_coverage">Telemetry coverage unavailable</string>
+    <string name="diagnosis_hypotheses">Hypotheses to verify</string>
 </resources>

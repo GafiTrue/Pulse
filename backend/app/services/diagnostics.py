@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from starlette.exceptions import HTTPException
 
-from app.repositories import incidents
+from app.services.prometheus import STEP
 from app.schemas.models import DiagnosticResponse, Hypothesis
 from app.services.diagnostic_llm import ProviderError, analyze
 
@@ -21,10 +21,12 @@ def collect(incident, prom, related):
     # For resolved incidents use the opening window, regardless of today's samples.
     opening = incident.starts_at.timestamp()
     end = min(datetime.now(timezone.utc).timestamp(), opening + 450)
+    unreachable = False
     try:
         metrics = prom.metrics(incident.server_id, "15m", at=end)
         measured = metrics.series
     except HTTPException:
+        unreachable = True
         measured = []
     observations = {
         "incident": {
@@ -37,15 +39,16 @@ def collect(incident, prom, related):
     }
     allowed = {"insufficient_data": ["incident"]}
     missing = []
+    coverage = {}
     for key in ("cpu", "ram", "disk", "network", "uptime", "availability"):
         series = next((row for row in measured if row.metric == key), None)
-        present = False
+        count = sum(p.value is not None for p in series.points) if series else 0
+        coverage[key] = {"expected": 900 // STEP + 1, "received": count}
         for side in ("before", "after"):
             points = [p for p in series.points if p.value is not None
                       and ("before" if p.timestamp.timestamp() < opening else "after") == side] if series else []
             if not points:
                 continue
-            present = True
             identifier = key + "_" + side
             peak = max(points, key=lambda point: point.value)
             observations[identifier] = {
@@ -58,17 +61,22 @@ def collect(incident, prom, related):
                 allowed.setdefault(THRESHOLDS[key][0], []).append(identifier)
             if key == "availability" and observations[identifier]["min"] == 0:
                 allowed.setdefault("target_unreachable", []).append(identifier)
-        if not present:
+        if count == 0:
             missing.append(key)
     overlaps = sum(row.id != incident.id and
                    abs((row.starts_at - incident.starts_at).total_seconds()) <= 900 for row in related)
-    return observations, allowed, missing, overlaps
+    received = sum(metric["received"] for metric in coverage.values())
+    expected = sum(metric["expected"] for metric in coverage.values())
+    telemetry = ("unavailable" if unreachable else "no_history" if received == 0 else
+                 "partial" if received < expected else "complete")
+    return observations, allowed, missing, min(overlaps, 20), coverage, telemetry, overlaps > 20
 
 
-async def build(incident, evidence, allowed, missing, overlaps):
+async def build(incident, evidence, allowed, missing, overlaps, coverage, telemetry, truncated):
     # No server ID, alert text, annotation, log, or credential is sent to the provider.
     mode, answer = await analyze({"records": evidence, "missing": missing,
-                                  "related_count": overlaps}, allowed)
+                                  "related_count": overlaps, "related_truncated": truncated,
+                                  "coverage": coverage, "telemetry": telemetry}, allowed)
     hypotheses = []
     checks = []
     for candidate in answer.hypotheses:
@@ -82,9 +90,9 @@ async def build(incident, evidence, allowed, missing, overlaps):
     return DiagnosticResponse(
         mode=mode, generated_at=datetime.now(timezone.utc), hypotheses=hypotheses,
         summary="Incident observations for " + incident.server_id,
-        observations=evidence, checks=checks,
+        observations=evidence, checks=checks, coverage=coverage, telemetry=telemetry,
         manual_commands=["docker compose ps node-exporter", "docker compose ps prometheus"],
         limitations=["Hypotheses require human verification.",
                      "Opening window: 15 minutes. Missing metrics: " + (", ".join(missing) or "none"),
-                     f"Related incidents near the opening: {overlaps}"],
+                     f"Related incidents near the opening: {overlaps}" + (" or more (capped)" if truncated else "")],
     )

@@ -120,4 +120,11 @@
     <string name="diagnosis_checks">Рекомендуемые проверки</string>
     <string name="diagnosis_limits">Ограничения</string>
     <string name="diagnosis_commands">Команды для ручной проверки</string>
+    <string name="diagnosis_access">Доступ к диагностике</string>
+    <string name="diagnosis_complete">Телеметрия получена полностью</string>
+    <string name="diagnosis_partial">Телеметрия получена частично</string>
+    <string name="diagnosis_no_history">Исторических замеров нет</string>
+    <string name="diagnosis_unavailable">Prometheus недоступен</string>
+    <string name="diagnosis_unknown_coverage">Покрытие телеметрии неизвестно</string>
+    <string name="diagnosis_hypotheses">Гипотезы для проверки</string>
 </resources>

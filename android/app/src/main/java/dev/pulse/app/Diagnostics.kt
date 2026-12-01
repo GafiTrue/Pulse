@@ -22,10 +22,12 @@ import java.util.Date
 @Serializable internal data class HypothesisDto(
     val summary:String, val evidence:List<String>, val uncertainty:String
 )
+@Serializable internal data class DiagnosisCoverage(val expected:Int,val received:Int)
 @Serializable internal data class DiagnosisDto(
     val mode:String, @SerialName("generated_at") val generated:String,
     val summary:String, val hypotheses:List<HypothesisDto>, val observations:Map<String,JsonObject>,
-    val checks:List<String>, val limitations:List<String>, @SerialName("manual_commands") val commands:List<String> = emptyList()
+    val checks:List<String>, val limitations:List<String>, @SerialName("manual_commands") val commands:List<String> = emptyList(),
+    val telemetry:String = "", val coverage:Map<String,DiagnosisCoverage> = emptyMap()
 )
 
 @Entity internal data class DiagnosisRow(@PrimaryKey val id:String,val body:String)
@@ -36,10 +38,10 @@ import java.util.Date
 @Database(entities=[DiagnosisRow::class],version=1,exportSchema=false)
 internal abstract class DiagnosisDatabase:RoomDatabase() { abstract fun dao():DiagnosisDao }
 
-internal class DiagnosisRepository(private val api:PulseApi,private val dao:DiagnosisDao) {
+internal class DiagnosisRepository(private val api:PulseApi,private val dao:DiagnosisDao,private val generationApi:PulseApi=api) {
     fun observe(id:String)=dao.observe(id).map { it?.let { row -> json.decodeFromString<DiagnosisDto>(row.body) } }
     suspend fun request(id:String, generate:Boolean) {
-        val result=if(generate) api.analyze(id) else api.previousDiagnosis(id)
+        val result=if(generate) generationApi.analyze(id) else api.previousDiagnosis(id)
         require(result.mode=="live" || result.mode=="fixture")
         Instant.parse(result.generated)
         require(result.hypotheses.all { it.evidence.all(result.observations::containsKey) })
@@ -89,10 +91,11 @@ internal class DiagnosisViewModel(private val repository:DiagnosisRepository):Vi
 }
 
 @Composable internal fun DiagnosisScreen(state:DiagnosisState,incidents:List<IncidentRow>,select:(String)->Unit,
-                                         analyze:()->Unit) {
+                                         analyze:()->Unit,settings:()->Unit) {
     var menu by remember { mutableStateOf(false) }
     val current=incidents.firstOrNull { it.id==state.id }
     Text(stringResource(R.string.diagnosis_title),style=Title)
+    TextButton(settings) { Text(stringResource(R.string.diagnosis_access)) }
     Box {
         TextButton({menu=true},enabled=incidents.isNotEmpty()) {
             Text(current?.let { it.alert+" · "+it.server } ?: stringResource(R.string.diagnosis_select))
@@ -117,6 +120,21 @@ internal class DiagnosisViewModel(private val repository:DiagnosisRepository):Vi
         Text(result.summary)
         Text(DateFormat.getDateTimeInstance().format(Date(Instant.parse(result.generated).toEpochMilli())),color=Muted)
     }
+    Panel {
+        Text(stringResource(when(result.telemetry) {
+            "complete" -> R.string.diagnosis_complete
+            "partial" -> R.string.diagnosis_partial
+            "no_history" -> R.string.diagnosis_no_history
+            "unavailable" -> R.string.diagnosis_unavailable
+            else -> R.string.diagnosis_unknown_coverage
+        }),style=Title)
+        Metric.entries.forEach { metric ->
+            result.coverage[metric.name.lowercase(java.util.Locale.ROOT)]?.let {
+                Text(stringResource(metric.title)+" · "+stringResource(R.string.coverage,it.received,it.expected))
+            }
+        }
+    }
+    Text(stringResource(R.string.diagnosis_hypotheses),style=Title)
     result.hypotheses.forEach { hypothesis ->
         Panel {
             Text(hypothesis.summary,style=Title)
