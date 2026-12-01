@@ -45,4 +45,13 @@ handle @incidentAck {
 
 ## Откат
 
-Верните предыдущий checkout и Caddyfile. Уберите публичные маршруты инцидентов. Остановите только Alertmanager, затем пересобирите backend и пересоздайте Prometheus прежней командой с тем же именем проекта и томами. Проверьте /health, список серверов, метрики и HTTPS. После отката P06 APK продолжает читать метрики. Файл истории P07 в томе сохранится для следующего обновления. При необходимости восстанавливайте резервную копию только после остановки сервиса, который пишет в соответствующий том.
+Сначала верните сохранённый Caddyfile, проверьте его и перезагрузите Caddy. Затем в выделенном checkout, где PREVIOUS_SHA — сохранённый SHA работающей сборки, выполните:
+
+```sh
+docker compose -p "$PROJECT" --env-file "$BOOT_ENV" -f infrastructure/compose.yaml --profile incidents stop alertmanager
+git switch --detach "$PREVIOUS_SHA"
+docker compose -p "$PROJECT" --env-file "$BOOT_ENV" -f infrastructure/compose.yaml \
+  up -d --force-recreate --build --wait backend prometheus node-exporter
+```
+
+Если Caddy работает в Compose, добавьте его прежний overlay и на этом этапе. Проверьте /health, список серверов, метрики и HTTPS. После отката P06 APK продолжает читать метрики. Файл истории P07 в томе сохранится для следующего обновления. Восстанавливайте резервную копию только после остановки сервиса, который пишет в соответствующий том.

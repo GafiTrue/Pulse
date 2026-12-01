@@ -38,9 +38,10 @@ def wait(check, timeout=100):
     raise RuntimeError([n.get("text") for n in tree.iter("node")])
 
 
-def tap(text):
+def tap(text, *, last=False):
     tree = wait(lambda t: label(t,text) is not None)
-    bounds = label(tree,text).attrib["bounds"]
+    matches = [node for node in tree.iter("node") if node.get("text") == text]
+    bounds = matches[-1 if last else 0].attrib["bounds"]
     l,t,r,b = map(int,re.findall(r"\d+",bounds))
     adb("shell","input","tap",str((l+r)//2),str((t+b)//2))
 
@@ -182,8 +183,8 @@ tap("Acknowledge")
 tap("Operator token")
 adb("shell","input","text",os.environ["PULSE_ACK_TOKEN"])
 adb("shell","input","keyevent","4")
-# The dialog is modal and its positive button is the only exposed match.
-tap("Acknowledge")
+# The title and positive button both have this label.
+tap("Acknowledge", last=True)
 wait(lambda t: label(t,"Acknowledged") is not None)
 assert target_down()["acknowledged"]
 incident_capture("p07-acknowledged")
