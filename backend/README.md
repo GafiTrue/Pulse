@@ -23,3 +23,9 @@ GET /v1/incidents принимает status=active|resolved, severity=info|warni
 Внутренний POST /internal/alertmanager принимает группу firing/resolved максимум из 100 событий, тело до 128 КиБ и отдельный секрет. Для resolved требуется endsAt не раньше startsAt. Усечённые пакеты и некорректные события отклоняются целиком. Эндпоинт исключён из публичной маршрутизации и автоматически генерируемой OpenAPI.
 
 При PULSE_REQUIRE_AUTH=1 весь внешний API требует Authorization: Bearer. PULSE_READ_TOKEN разрешает чтение. PULSE_ACK_TOKEN разрешает чтение и подтверждение. PULSE_REGISTER_TOKEN разрешает чтение и регистрацию. Отсутствие соответствующего ключа оставляет операцию закрытой. Внутренний health доступен контейнеру. Webhook использует свой секрет отдельно от внешнего API.
+
+## P08 Diagnosis API
+
+POST /v1/incidents/{id}/diagnosis требует отдельный PULSE_DIAGNOSTIC_TOKEN. GET того же маршрута возвращает последний сохранённый результат по обычному токену чтения. Контракт DiagnosticResponse дополнен полями summary, observations и manual_commands. Hypothesis.evidence содержит ключи из observations. fixture использует реальные входные наблюдения, но результаты помечены как демонстрационные. live требует OpenAI-compatible HTTPS base URL, API key, model и timeout. Ошибки 409, 429, 502, 503 и 504 возвращают code, message и request_id. Сохранённый результат остаётся доступным после ошибки повторного анализа.
+
+Оператору доступен токен Pulse. Ключ поставщика хранится только на backend. Полный порядок обновления и отката VM приведён в docs/p08-cloud.md.
