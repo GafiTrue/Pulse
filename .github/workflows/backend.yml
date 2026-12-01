@@ -21,6 +21,8 @@ jobs:
       - run: docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
       - run: docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/rules-test.yml
       - run: docker compose --env-file .env.example --profile incidents up --build --wait --wait-timeout 90 backend node-exporter alertmanager
+      - name: Verify application sources are readable by the runtime user
+        run: docker compose exec -T backend sh -c 'test "$(id -u)" = 65534 && test -r /app/app/main.py'
       - run: docker compose --profile test run --build --rm tests
       - run: python3 infrastructure/incident_e2e.py
         working-directory: .

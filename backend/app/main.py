@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
+from app.api.diagnostics import router as diagnostics_router
 from app.api.incidents import router as incidents_router
 from app.api.routes import router
 from app.core.auth import protect
@@ -44,3 +45,4 @@ async def log_request(request: Request, call_next):
     return response
 
 app.include_router(incidents_router, responses={code: {"model": ErrorResponse} for code in (401, 404, 422, 500)})
+app.include_router(diagnostics_router, responses={code: {"model": ErrorResponse} for code in (401, 403, 404, 409, 429, 502, 503, 504)})

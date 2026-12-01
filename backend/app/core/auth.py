@@ -22,9 +22,11 @@ def protect(request: Request):
     credentials = request.headers.get("authorization")
     read = request.method in {"GET", "HEAD"}
     if read:
-        roles = ("PULSE_READ_TOKEN", "PULSE_ACK_TOKEN", "PULSE_REGISTER_TOKEN")
+        roles = ("PULSE_READ_TOKEN", "PULSE_ACK_TOKEN", "PULSE_REGISTER_TOKEN", "PULSE_DIAGNOSTIC_TOKEN")
     elif path == "/v1/servers" and request.method == "POST":
         roles = ("PULSE_REGISTER_TOKEN",)
+    elif path.startswith("/v1/incidents/") and path.endswith("/diagnosis") and request.method == "POST":
+        roles = ("PULSE_DIAGNOSTIC_TOKEN",)
     elif path.startswith("/v1/incidents/") and path.endswith("/ack") and request.method == "POST":
         roles = ("PULSE_ACK_TOKEN",)
     else:
@@ -32,7 +34,7 @@ def protect(request: Request):
     if any(matches_token(credentials, role) for role in roles):
         return None
     if any(matches_token(credentials, role) for role in
-           ("PULSE_READ_TOKEN", "PULSE_ACK_TOKEN", "PULSE_REGISTER_TOKEN")):
+           ("PULSE_READ_TOKEN", "PULSE_ACK_TOKEN", "PULSE_REGISTER_TOKEN", "PULSE_DIAGNOSTIC_TOKEN")):
         return error(request, 403, "forbidden", "Insufficient permission")
     return error(request, 401, "unauthorized", "Valid bearer token required",
                  {"WWW-Authenticate": "Bearer"})

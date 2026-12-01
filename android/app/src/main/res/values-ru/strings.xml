@@ -104,4 +104,20 @@
     <string name="api_save_error">Не удалось безопасно сохранить токен</string>
     <string name="api_rejected">Доступ отклонён. Проверьте токен.</string>
     <string name="inc_partial">Неполная история · последние 100 инцидентов</string>
+    <string name="diagnosis_title">ИИ-диагностика</string>
+    <string name="diagnosis_select">Выбрать инцидент</string>
+    <string name="diagnosis_pick">Выберите инцидент для просмотра диагностики.</string>
+    <string name="diagnosis_run">Анализ с ИИ</string>
+    <string name="diagnosis_retry">Повторить анализ</string>
+    <string name="diagnosis_cached">Сохранённый результат · обновление недоступно</string>
+    <string name="diagnosis_error">Диагностика недоступна</string>
+    <string name="diagnosis_fixture">Деморезультат · fixture</string>
+    <string name="diagnosis_live">Живой анализ</string>
+    <string name="diagnosis_low">низкая</string>
+    <string name="diagnosis_medium">средняя</string>
+    <string name="diagnosis_high">высокая</string>
+    <string name="diagnosis_uncertainty">Неопределённость: %1$s</string>
+    <string name="diagnosis_checks">Рекомендуемые проверки</string>
+    <string name="diagnosis_limits">Ограничения</string>
+    <string name="diagnosis_commands">Команды для ручной проверки</string>
 </resources>

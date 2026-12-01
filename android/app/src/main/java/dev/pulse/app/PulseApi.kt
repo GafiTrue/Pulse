@@ -18,6 +18,8 @@ import java.util.concurrent.TimeUnit
 @Serializable internal data class MetricsDto(@SerialName("server_id") val id:String,val window:String,val series:List<SeriesDto>, @SerialName("window_end") val windowEnd:String?=null)
 @Serializable internal data class ErrorDto(val code:String,val message:String,@SerialName("request_id") val requestId:String)
 internal interface PulseApi {
+    @GET("v1/incidents/{id}/diagnosis") suspend fun previousDiagnosis(@Path("id") id:String):DiagnosisDto
+    @POST("v1/incidents/{id}/diagnosis") suspend fun analyze(@Path("id") id:String):DiagnosisDto
     @GET("v1/incidents") suspend fun incidents(@Query("limit") limit:Int):Response<List<IncidentDto>>
     @POST("v1/incidents/{id}/ack") suspend fun acknowledge(@Path("id") id:String,@Header("Authorization") bearer:String?):IncidentDto
     @GET("health") suspend fun health():HealthDto

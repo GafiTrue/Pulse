@@ -52,8 +52,3 @@ def add_server(server: ServerInput, allowed=Depends(targets), prom=Depends(clien
 def metrics(id: TargetId, window: Window = "15m", allowed=Depends(targets), prom=Depends(client)):
     require_target(id, registered(allowed))
     return prom.metrics(id, window)
-
-
-@router.post("/v1/incidents/{id}/diagnosis", response_model=DiagnosticResponse)
-def diagnosis(id: UUID):
-    unavailable()

@@ -112,7 +112,10 @@ class Hypothesis(Contract):
 class DiagnosticResponse(Contract):
     mode: Literal["live", "fixture"]
     generated_at: Timestamp
+    summary: str = ""
+    observations: dict[str, dict[str, str | int | float | None]] = Field(default_factory=dict)
     hypotheses: list[Hypothesis]
+    manual_commands: list[str] = Field(default_factory=list)
     checks: list[str]
     limitations: list[str]
 
