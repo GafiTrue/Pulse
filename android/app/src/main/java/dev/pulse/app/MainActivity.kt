@@ -104,7 +104,13 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                 }
             }
             HorizontalDivider(color=Edge)
-            val pull = rememberPullRefreshState(refreshing) { if(!incidentRoute) retry(); if(incidentRoute || route==Screen.Dashboard.name) refreshIncidents() }
+            val pull = rememberPullRefreshState(
+                refreshing=refreshing,
+                onRefresh={
+                    if(!incidentRoute) retry()
+                    if(incidentRoute || route==Screen.Dashboard.name) refreshIncidents()
+                }
+            )
             Box(Modifier.weight(1f).pullRefresh(pull)) {
             NavHost(nav,Screen.initial.name) {
                 Screen.entries.forEach { screen -> composable(screen.name) {
