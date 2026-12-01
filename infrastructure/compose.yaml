@@ -4,6 +4,11 @@ services:
       context: ../backend
       target: runtime
     environment:
+      PULSE_WEBHOOK_TOKEN: ${PULSE_WEBHOOK_TOKEN:-}
+      PULSE_REQUIRE_AUTH: ${PULSE_REQUIRE_AUTH:-0}
+      PULSE_READ_TOKEN: ${PULSE_READ_TOKEN:-}
+      PULSE_REGISTER_TOKEN: ${PULSE_REGISTER_TOKEN:-}
+      PULSE_ACK_TOKEN: ${PULSE_ACK_TOKEN:-}
       PULSE_LOG_LEVEL: ${PULSE_LOG_LEVEL:-INFO}
     volumes:
       - ./prometheus/targets.json:/etc/pulse/targets.json:ro
@@ -14,7 +19,7 @@ services:
     ports:
       - "127.0.0.1:${PULSE_PORT:-8000}:8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/internal/health', timeout=2).close()"]
       interval: 3s
       timeout: 3s
       retries: 10
@@ -51,6 +56,25 @@ services:
       timeout: 3s
       retries: 6
 
+  alertmanager:
+    profiles: [incidents]
+    image: prom/alertmanager:v0.31.1
+    restart: unless-stopped
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    secrets: [pulse_webhook_token]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
 volumes:
   prometheus-data:
   registry-data:
+  alertmanager-data:
+
+secrets:
+  pulse_webhook_token:
+    environment: PULSE_WEBHOOK_TOKEN

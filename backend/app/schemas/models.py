@@ -13,7 +13,7 @@ IncidentStatus = Literal["active", "resolved"]
 
 def utc_timestamp(value):
     if isinstance(value, str) and re.fullmatch(
-        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})", value
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})", value
     ):
         value = datetime.fromisoformat(value)
     if not isinstance(value, datetime) or value.utcoffset() is None:
@@ -81,21 +81,27 @@ class IncidentSeverity(StrEnum):
 
 class Incident(Contract):
     id: UUID
+    fingerprint: str
+    alert_name: str
     server_id: TargetId
     severity: IncidentSeverity
     status: IncidentStatus
-    started_at: Timestamp
-    resolved_at: Timestamp | None = None
+    summary: str
+    description: str
+    starts_at: Timestamp
+    ends_at: Timestamp | None = None
     acknowledged: bool = False
+    acknowledged_at: Timestamp | None = None
 
     @model_validator(mode="after")
-    def check_resolution(self):
-        if (self.status == "resolved") != (self.resolved_at is not None):
-            raise ValueError("Resolution time must match incident status")
-        if self.resolved_at and self.resolved_at < self.started_at:
+    def check_lifecycle(self):
+        if (self.status == "resolved") != (self.ends_at is not None):
+            raise ValueError("Resolution time must match status")
+        if self.ends_at is not None and self.ends_at < self.starts_at:
             raise ValueError("Resolution precedes start")
+        if self.acknowledged != (self.acknowledged_at is not None):
+            raise ValueError("Acknowledgement must have a timestamp")
         return self
-
 
 class Hypothesis(Contract):
     summary: str

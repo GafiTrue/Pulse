@@ -10,9 +10,19 @@ jobs:
         working-directory: infrastructure
     steps:
       - uses: actions/checkout@v4
+      - name: Generate isolated incident credentials
+        shell: bash
+        run: |
+          for key in PULSE_WEBHOOK_TOKEN PULSE_ACK_TOKEN; do
+            token=$(openssl rand -hex 32)
+            echo "::add-mask::$token"
+            echo "$key=$token" >> "$GITHUB_ENV"
+          done
       - run: docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
       - run: docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/rules-test.yml
-      - run: docker compose --env-file .env.example up --build --wait --wait-timeout 90 backend node-exporter
+      - run: docker compose --env-file .env.example --profile incidents up --build --wait --wait-timeout 90 backend node-exporter alertmanager
       - run: docker compose --profile test run --build --rm tests
+      - run: python3 infrastructure/incident_e2e.py
+        working-directory: .
       - if: always()
-        run: docker compose --profile test down
+        run: docker compose --profile test --profile incidents down

@@ -6,7 +6,9 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
+from app.api.incidents import router as incidents_router
 from app.api.routes import router
+from app.core.auth import protect
 from app.core.config import log_level
 from app.core.errors import error, http_error, validation_error
 from app.schemas.models import ErrorResponse
@@ -25,7 +27,9 @@ app.include_router(router, responses={code: {"model": ErrorResponse} for code in
 async def log_request(request: Request, call_next):
     request.state.request_id = str(uuid4())
     try:
-        response = await call_next(request)
+        response = protect(request)
+        if response is None:
+            response = await call_next(request)
     except Exception as exc:
         logger.error(json.dumps({"event": "unexpected_exception", "request_id": request.state.request_id,
                                  "exception_type": type(exc).__name__}))
@@ -38,3 +42,5 @@ async def log_request(request: Request, call_next):
         "request_id": request.state.request_id,
     }))
     return response
+
+app.include_router(incidents_router, responses={code: {"model": ErrorResponse} for code in (401, 404, 422, 500)})

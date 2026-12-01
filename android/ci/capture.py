@@ -1,4 +1,7 @@
 """Live acceptance on the installed APK and the runner's isolated Compose project."""
+import json
+import os
+from urllib.request import urlopen
 import re
 import sqlite3
 import tempfile
@@ -35,9 +38,10 @@ def wait(check, timeout=100):
     raise RuntimeError([n.get("text") for n in tree.iter("node")])
 
 
-def tap(text):
+def tap(text, *, last=False):
     tree = wait(lambda t: label(t,text) is not None)
-    bounds = label(tree,text).attrib["bounds"]
+    matches = [node for node in tree.iter("node") if node.get("text") == text]
+    bounds = matches[-1 if last else 0].attrib["bounds"]
     l,t,r,b = map(int,re.findall(r"\d+",bounds))
     adb("shell","input","tap",str((l+r)//2),str((t+b)//2))
 
@@ -93,6 +97,30 @@ def verify_selection(window, offline=False):
     print(window,expected_status,version,expected,flush=True)
     return version,stamp,value
 
+def target_down(status=None):
+    try:
+        with urlopen("http://127.0.0.1:8000/v1/incidents?server_id=demo-node", timeout=5) as response:
+            rows = [row for row in json.load(response) if row["alert_name"] == "TargetDown"]
+    except OSError:
+        return None
+    if len(rows) > 1:
+        raise RuntimeError("Duplicate TargetDown incident")
+    return rows[0] if rows and (status is None or rows[0]["status"] == status) else None
+
+
+def await_incident(status):
+    end = time.monotonic() + 150
+    while time.monotonic() < end:
+        row = target_down(status)
+        if row:
+            return row
+        time.sleep(3)
+    raise RuntimeError("Missing live TargetDown " + status)
+
+
+def incident_capture(name):
+    (out / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+
 def theme(name):
     tree=wait(lambda t:any(n.get("content-desc")==name+" theme" for n in t.iter("node")))
     node=next(n for n in tree.iter("node") if n.get("content-desc")==name+" theme")
@@ -142,6 +170,25 @@ wait(lambda t: label(t,"Online") is not None)
 tap("Servers")
 wait(lambda t: label(t,"demo-node") is not None and label(t,"Unavailable") is not None)
 tap("Dashboard")
+incident = await_incident("active")
+tap("Incidents")
+tap("Refresh")
+summary = incident["summary"]
+wait(lambda t: label(t,summary) is not None)
+incident_capture("p07-active")
+tap(summary)
+wait(lambda t: label(t,"TargetDown") is not None)
+incident_capture("p07-details")
+tap("Acknowledge")
+tap("Operator token")
+adb("shell","input","text",os.environ["PULSE_ACK_TOKEN"])
+adb("shell","input","keyevent","4")
+# The title and positive button both have this label.
+tap("Acknowledge", last=True)
+wait(lambda t: label(t,"Acknowledged") is not None)
+assert target_down()["acknowledged"]
+incident_capture("p07-acknowledged")
+tap("Dashboard")
 before = updated(wait(lambda t: updated(t) is not None))
 before_history=last_room_sample("15m")
 subprocess.run(COMPOSE+["stop","backend"],check=True)
@@ -158,6 +205,9 @@ tap("Servers")
 tap("demo-node")
 tap("Availability")
 assert verify_selection("15m", offline=True)==before_history
+tap("Incidents")
+wait(lambda t: label(t,"Offline · cached incidents") is not None and label(t,summary) is not None)
+incident_capture("p07-offline")
 (out/"metrics-offline.png").write_bytes(adb("exec-out","screencap","-p"))
 tap("Dashboard")
 subprocess.run(COMPOSE+["up","-d","--wait","node-exporter","backend"],check=True)
@@ -171,7 +221,13 @@ tap("demo-node")
 chart("CPU")
 adb("shell","input","keyevent","4")
 tap("Incidents")
-wait(lambda t: label(t,"Incident history will appear when the service is connected.") is not None)
+resolved = await_incident("resolved")
+assert resolved["id"] == incident["id"] and resolved["acknowledged"]
+tap("Refresh")
+tap("Resolved")
+wait(lambda t: label(t,summary) is not None)
+incident_capture("p07-resolved")
+print("Real TargetDown, UI acknowledgement, offline feed, preserved occurrence resolved: PASS")
 tap("AI")
 wait(lambda t: label(t,"AI analysis will become available when diagnostics are connected.") is not None)
 adb("shell","cmd","locale","set-app-locales",APP,"--locales","ru-RU")
