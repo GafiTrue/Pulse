@@ -23,7 +23,14 @@ import java.util.Date
 
 @Composable internal fun IncidentStatus(state:IncidentState) {
     if(state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if(state.error) Text(stringResource(if(state.synced) R.string.inc_cached else R.string.inc_unavailable),color=Muted)
+    if(state.error) Text(stringResource(when {
+        state.unauthorized -> R.string.api_rejected
+        state.synced -> R.string.inc_cached
+        else -> R.string.inc_unavailable
+    }),color=Muted)
+    if(state.synced && state.stale) Text(stringResource(R.string.stale),color=Muted)
+    if(state.updated>0) Text(stringResource(R.string.updated,DateFormat.getDateTimeInstance().format(Date(state.updated))),color=Muted)
+    if(state.synced && !state.complete) Text(stringResource(R.string.inc_partial),color=Muted)
 }
 
 @Composable internal fun IncidentDashboard(state:IncidentState, open:()->Unit) {
@@ -98,7 +105,7 @@ import java.util.Date
     return stringResource(R.string.inc_duration,seconds/3600,seconds/60%60,seconds%60)
 }
 
-@Composable internal fun IncidentDetails(row:IncidentRow,state:IncidentState,server:()->Unit,ack:(String)->Unit) {
+@Composable internal fun IncidentDetails(row:IncidentRow,state:IncidentState,server:()->Unit,savedCredential:Boolean,ack:(String?)->Unit) {
     var dialog by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf("") }
     val clock=DateFormat.getDateTimeInstance()
@@ -117,7 +124,7 @@ import java.util.Date
         if(state.ackId==row.id && state.ackSuccess) Text(stringResource(R.string.inc_acknowledged),color=Accent)
         TextButton(onClick=server) { Text(stringResource(R.string.inc_metrics,row.server)) }
         if(row.acknowledgedAt==null && !(state.ackId==row.id && state.ackSuccess)) {
-            TextButton(onClick={dialog=true},enabled=!pending && !state.error) {
+            TextButton(onClick={if(savedCredential) ack(null) else dialog=true},enabled=!pending && !state.error) {
                 Text(stringResource(if(pending) R.string.inc_pending else R.string.inc_ack))
             }
         }

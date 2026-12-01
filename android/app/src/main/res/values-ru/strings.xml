@@ -97,4 +97,11 @@
     <string name="inc_metrics">Метрики %1$s</string>
     <string name="inc_all_statuses">Все</string>
     <string name="inc_all_servers">Все серверы</string>
+    <string name="api_signin">Доступ к API</string>
+    <string name="api_token">Токен доступа</string>
+    <string name="api_save">Сохранить</string>
+    <string name="api_signout">Удалить токен</string>
+    <string name="api_save_error">Не удалось безопасно сохранить токен</string>
+    <string name="api_rejected">Доступ отклонён. Проверьте токен.</string>
+    <string name="inc_partial">Неполная история · последние 100 инцидентов</string>
 </resources>

@@ -49,7 +49,11 @@ def test_group_dedup_lifecycle_and_ack(service):
     rows = client.get("/v1/incidents?limit=2").json()
     assert len(rows) == 2 and rows[0]["id"] != saved["id"]
     assert rows[0]["status"] == "active" and not rows[0]["acknowledged"]
-    assert client.get("/v1/incidents?limit=1&offset=1").json() == rows[1:]
+    limited = client.get("/v1/incidents?limit=1")
+    assert limited.json() == rows[:1]
+    assert limited.headers["X-Incident-History-Complete"] == "false"
+    assert client.get("/v1/incidents?limit=100").headers["X-Incident-History-Complete"] == "true"
+    assert client.get("/v1/incidents?limit=1&offset=1").status_code == 422
 
 
 def test_resolved_first_and_invalid_group(service):

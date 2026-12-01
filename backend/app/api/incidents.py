@@ -1,12 +1,11 @@
-import hmac
-import os
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError, model_validator
 from starlette.concurrency import run_in_threadpool
 
+from app.core.auth import matches_token
 from app.repositories import incidents as store
 from app.schemas.models import Incident, IncidentSeverity, IncidentStatus, TargetId, Timestamp
 
@@ -46,8 +45,7 @@ class Group(BaseModel):
 
 
 def authorize(value, name):
-    secret = os.getenv(name, "")
-    if len(secret) < 32 or not hmac.compare_digest((value or "").encode(), ("Bearer " + secret).encode()):
+    if not matches_token(value, name):
         raise HTTPException(401, "Valid bearer token required", headers={"WWW-Authenticate": "Bearer"})
 
 
@@ -67,10 +65,12 @@ async def webhook(request: Request, authorization: Annotated[str | None, Header(
 
 
 @router.get("/v1/incidents", response_model=list[Incident])
-def incidents(status: IncidentStatus | None = None, severity: IncidentSeverity | None = None,
+def incidents(response: Response, status: IncidentStatus | None = None, severity: IncidentSeverity | None = None,
               server_id: TargetId | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 50,
-              offset: Annotated[int, Query(ge=0, le=10000)] = 0):
-    return store.list_incidents(status, severity, server_id, limit, offset)
+              offset: Annotated[int, Query(ge=0, le=0)] = 0):
+    rows = store.list_incidents(status, severity, server_id, limit + 1, 0)
+    response.headers["X-Incident-History-Complete"] = str(len(rows) <= limit).lower()
+    return rows[:limit]
 
 
 @router.get("/v1/incidents/{id}", response_model=Incident)

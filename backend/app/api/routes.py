@@ -30,6 +30,7 @@ def unavailable():
 
 
 @router.get("/health", response_model=Health)
+@router.get("/internal/health", response_model=Health, include_in_schema=False)
 def health():
     return Health(status="ok")
 

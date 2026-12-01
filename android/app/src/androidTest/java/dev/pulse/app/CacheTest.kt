@@ -17,8 +17,8 @@ class CacheTest {
             var fail=false
             val active=java.util.concurrent.atomic.AtomicInteger()
             val peak=java.util.concurrent.atomic.AtomicInteger()
-            override suspend fun incidents(limit:Int,offset:Int)=emptyList<IncidentDto>()
-            override suspend fun acknowledge(id:String,bearer:String):IncidentDto=error("Unused")
+            override suspend fun incidents(limit:Int)=retrofit2.Response.success(emptyList<IncidentDto>())
+            override suspend fun acknowledge(id:String,bearer:String?):IncidentDto=error("Unused")
             override suspend fun health()=HealthDto("ok")
             override suspend fun servers()=(1..6).map { ServerDto("node-$it",if(fail) "down" else "up") }
             override suspend fun register(target:TargetDto)=servers().first()

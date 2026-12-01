@@ -16,11 +16,14 @@ class IncidentCacheTest {
         val row=IncidentRow("1","TargetDown","demo-node","critical","active","Test","",1,null,null)
         try {
             assertNull(first.dao().snapshot().first())
-            first.dao().replace(listOf(row))
+            first.dao().replace(listOf(row),updated=1234,complete=false)
         } finally { first.close() }
         val second=open()
         try {
-            assertEquals(listOf(row),second.dao().snapshot().first()!!.rows)
+            val cached=second.dao().snapshot().first()!!
+            assertEquals(listOf(row),cached.rows)
+            assertEquals(1234L,cached.sync.updated)
+            assertFalse(cached.sync.complete)
             second.dao().replace(emptyList())
             assertTrue(second.dao().snapshot().first()!!.rows.isEmpty())
         } finally { second.close();ctx.deleteDatabase(name) }

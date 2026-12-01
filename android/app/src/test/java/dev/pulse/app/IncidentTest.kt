@@ -34,7 +34,7 @@ class IncidentTest {
                 override val cache=MutableStateFlow(IncidentCache(true,listOf(source.row())))
                 var fail=true
                 override suspend fun refresh() { if(fail) throw java.io.IOException() }
-                override suspend fun acknowledge(id:String,token:String) {
+                override suspend fun acknowledge(id:String,token:String?) {
                     delay(30)
                     if(fail) throw java.io.IOException()
                     cache.value=IncidentCache(true,listOf(source.copy(acknowledged=true,
@@ -59,5 +59,24 @@ class IncidentTest {
                 assertNotNull(vm.state.value.rows.single().acknowledgedAt)
             } finally { vm.viewModelScope.cancel();runCurrent() }
         } finally { Dispatchers.resetMain() }
+    }
+    @Test fun authenticatedSnapshotPreservesCompletenessAndHttpErrors()=runBlocking {
+        okhttp3.mockwebserver.MockWebServer().use { server ->
+            server.start()
+            val token="test-credential-only-for-mock"
+            val api=api(server.url("/").toString(),credential={token})
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("[]")
+                .setHeader("Content-Type","application/json")
+                .setHeader("X-Incident-History-Complete","false"))
+            val response=api.incidents(100)
+            assertEquals("false",response.headers()["X-Incident-History-Complete"])
+            assertEquals(emptyList<IncidentDto>(),response.body())
+            val request=server.takeRequest()
+            assertEquals("/v1/incidents?limit=100",request.path)
+            assertEquals("Bearer "+token,request.getHeader("Authorization"))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(503))
+            assertEquals(503,api.incidents(100).code())
+        }
+        Unit
     }
 }

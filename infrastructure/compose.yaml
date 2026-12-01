@@ -5,6 +5,9 @@ services:
       target: runtime
     environment:
       PULSE_WEBHOOK_TOKEN: ${PULSE_WEBHOOK_TOKEN:-}
+      PULSE_REQUIRE_AUTH: ${PULSE_REQUIRE_AUTH:-0}
+      PULSE_READ_TOKEN: ${PULSE_READ_TOKEN:-}
+      PULSE_REGISTER_TOKEN: ${PULSE_REGISTER_TOKEN:-}
       PULSE_ACK_TOKEN: ${PULSE_ACK_TOKEN:-}
       PULSE_LOG_LEVEL: ${PULSE_LOG_LEVEL:-INFO}
     volumes:
@@ -16,7 +19,7 @@ services:
     ports:
       - "127.0.0.1:${PULSE_PORT:-8000}:8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/internal/health', timeout=2).close()"]
       interval: 3s
       timeout: 3s
       retries: 10

@@ -97,4 +97,11 @@
     <string name="inc_metrics">Metrics for %1$s</string>
     <string name="inc_all_statuses">All</string>
     <string name="inc_all_servers">All servers</string>
+    <string name="api_signin">API access</string>
+    <string name="api_token">Access token</string>
+    <string name="api_save">Save</string>
+    <string name="api_signout">Remove token</string>
+    <string name="api_save_error">Could not save token securely</string>
+    <string name="api_rejected">Access denied. Check your token.</string>
+    <string name="inc_partial">Limited history · newest 100 incidents</string>
 </resources>

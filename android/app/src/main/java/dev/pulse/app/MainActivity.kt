@@ -12,6 +12,11 @@ import androidx.compose.material.pullrefresh.*
 import java.text.DateFormat
 import java.util.Date
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -34,12 +39,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.*
 
 class MainActivity : ComponentActivity() {
+    private val credentials by lazy { ApiCredentials(applicationContext,BuildConfig.BACKEND_URL) }
+    private val cloud get()=BuildConfig.BACKEND_URL.startsWith("https://")
+    private val remote by lazy { api(BuildConfig.BACKEND_URL,credential=credentials::read) }
     private val model: PulseViewModel by viewModels {
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         viewModelFactory { initializer {
             val db = Room.databaseBuilder(applicationContext,PulseDatabase::class.java,
                 "pulse-" + java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray()) + ".db").build()
-            PulseViewModel(LiveRepository(api(BuildConfig.BACKEND_URL),db.dao()),
+            PulseViewModel(LiveRepository(remote,db.dao()),
                 { getSystemService(ConnectivityManager::class.java).activeNetwork != null }, if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null) {
                 prefs.edit().putBoolean("dark", it).apply()
             }
@@ -48,9 +56,14 @@ class MainActivity : ComponentActivity() {
     private val incidents:IncidentViewModel by viewModels {
         viewModelFactory { initializer {
             val id=java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray())
-            val database=Room.databaseBuilder(applicationContext,IncidentDatabase::class.java,"incidents-$id.db").build()
-            IncidentViewModel(LiveIncidents(api(BuildConfig.BACKEND_URL),database.dao()))
+            val database=Room.databaseBuilder(applicationContext,IncidentDatabase::class.java,"incidents-$id.db").addMigrations(incidentMigration).build()
+            IncidentViewModel(LiveIncidents(remote,database.dao()))
         } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        incidents.refresh()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +71,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
             val incidentState by incidents.state.collectAsStateWithLifecycle()
+            var hasToken by remember { mutableStateOf(false) }
+            var credentialsDialog by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                hasToken=withContext(Dispatchers.IO) { credentials.read()!=null }
+            }
             val dark = state.dark ?: isSystemInDarkTheme()
             PulseTheme(dark) {
                 val bg = MaterialTheme.colorScheme.background.toArgb()
@@ -67,7 +85,29 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightStatusBars=!dark; isAppearanceLightNavigationBars=!dark
                     }
                 }
-                PulseApp(state,dark,model::theme,model::window,model::retry,model::search,model::filter,model::register,model::dismissRegistration,incidentState,incidents::refresh,incidents::acknowledge)
+                if(cloud && !hasToken) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Box(contentAlignment=Alignment.Center) {
+                            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                Wave()
+                                Text("Pulse",style=MaterialTheme.typography.titleLarge)
+                                TextButton(onClick={credentialsDialog=true}) { Text(stringResource(R.string.api_signin)) }
+                            }
+                        }
+                    }
+                } else PulseApp(state,dark,model::theme,model::window,model::retry,model::search,model::filter,
+                    model::register,model::dismissRegistration,incidentState,incidents::refresh,incidents::acknowledge,
+                    if(cloud) ({credentialsDialog=true}) else null,hasToken)
+                if(credentialsDialog) CredentialDialog(hasToken,{credentialsDialog=false}) { value, completed ->
+                    lifecycleScope.launch {
+                        val saved=withContext(Dispatchers.IO) { runCatching { credentials.save(value) }.isSuccess }
+                        if(saved) {
+                            hasToken=value!=null
+                            if(hasToken) { model.retry();incidents.retryAfterSignIn() }
+                        }
+                        completed(saved)
+                    }
+                }
             }
         }
     }
@@ -77,7 +117,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable private fun PulseApp(state: PulseState,dark: Boolean,theme:(Boolean)->Unit,
-                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit, incidentState:IncidentState=IncidentState(), refreshIncidents:()->Unit={}, acknowledge:(String,String)->Unit={_,_->}) {
+                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit, incidentState:IncidentState=IncidentState(), refreshIncidents:()->Unit={}, acknowledge:(String,String?)->Unit={_,_->}, authSettings:(()->Unit)?=null, savedCredential:Boolean=false) {
     val nav=rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route ?: Screen.initial.name
@@ -85,6 +125,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
         nav.navigate(screen.name) { popUpTo(Screen.initial.name); launchSingleTop=true }
     }
     val incidentRoute=route==Screen.Incidents.name || route.startsWith("incident/")
+    LaunchedEffect(route) { if(route==Screen.Incidents.name) refreshIncidents() }
     val refreshing=if(incidentRoute) incidentState.loading else state.link==Link.Loading
     val background by animateColorAsState(MaterialTheme.colorScheme.background,label="appearance")
     Surface(color=background,contentColor=Ink) {
@@ -95,6 +136,9 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                 Column(Modifier.weight(1f).padding(horizontal=7.dp)) {
                     Text("Pulse",style=MaterialTheme.typography.headlineSmall)
                     Text(stringResource(R.string.tagline),style=MaterialTheme.typography.labelSmall,color=Muted)
+                }
+                if(authSettings!=null) IconButton(onClick=authSettings) {
+                    Icon(Icons.Outlined.Key,stringResource(R.string.api_signin),tint=Accent)
                 }
                 Row(Modifier.background(MaterialTheme.colorScheme.surface,CircleShape)) {
                     listOf(false,true).forEach { choice -> IconToggleButton(checked=dark==choice,onCheckedChange={theme(choice)},modifier=Modifier.size(48.dp)) {
@@ -167,7 +211,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                     Page {
                         TextButton(onClick={nav.popBackStack()}) { Text(stringResource(R.string.back)) }
                         if(row!=null) IncidentDetails(row,incidentState,
-                            {nav.navigate("detail/"+row.server)},{acknowledge(row.id,it)})
+                            {nav.navigate("detail/"+row.server)},savedCredential) {acknowledge(row.id,it)}
                         else IncidentStatus(incidentState)
                     }
                 }
@@ -200,6 +244,28 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
     }
 }
 
+@Composable private fun CredentialDialog(hasToken:Boolean,dismiss:()->Unit,save:(String?,(Boolean)->Unit)->Unit) {
+    var input by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    fun apply(value:String?) {
+        busy=true
+        save(value) { success -> busy=false;failed=!success;if(success) dismiss() }
+    }
+    AlertDialog(onDismissRequest={if(!busy) dismiss()},title={Text(stringResource(R.string.api_signin))},
+        text={Column {
+            OutlinedTextField(input,{input=it;failed=false},label={Text(stringResource(R.string.api_token))},
+                enabled=!busy,singleLine=true,visualTransformation=PasswordVisualTransformation())
+            if(failed) Text(stringResource(R.string.api_save_error),color=MaterialTheme.colorScheme.error)
+        }},
+        confirmButton={TextButton({apply(input.trim())},enabled=!busy && input.trim().length in 32..512) {
+            Text(stringResource(R.string.api_save))
+        }},
+        dismissButton={
+            if(hasToken) TextButton({apply(null)},enabled=!busy) { Text(stringResource(R.string.api_signout)) }
+            else TextButton(dismiss,enabled=!busy) { Text(stringResource(R.string.cancel)) }
+        })
+}
 @Composable private fun SyncStatus(state:PulseState) {
     Column {
         val status=stringResource(state.link.label)
