@@ -285,3 +285,22 @@ def test_diagnosis_work_deadline_blocks_provider(pipeline, monkeypatch):
     response = client.post(path, headers=headers)
     assert response.status_code == 504 and response.json()["code"] == "diagnosis_timeout"
     assert client.get(path, headers=headers).status_code == 404
+
+
+def test_daily_budget_survives_backend_process_restart(pipeline, monkeypatch):
+    import subprocess
+    import sys
+    from uuid import uuid4
+    from app.repositories import diagnostics
+
+    monkeypatch.setenv("PULSE_LLM_DAILY_LIMIT", "1")
+    id = uuid4()
+    lease, conflict = diagnostics.acquire(id)
+    assert conflict is None
+    diagnostics.finish(id, lease)
+    restarted = subprocess.run(
+        [sys.executable, "-c",
+         "from app.repositories.diagnostics import acquire; from uuid import uuid4; print(acquire(uuid4())[1])"],
+        capture_output=True, text=True, timeout=10, check=True,
+    )
+    assert restarted.stdout.strip() == "diagnosis_daily_limit"

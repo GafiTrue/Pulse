@@ -13,15 +13,15 @@ class DiagnosisApiTest {
     @Test fun diagnosticTimeoutAndCredentialAreIndependent() = runBlocking {
         MockWebServer().use { server ->
             val endpoint = server.url("/").toString()
-            val ordinary = api(endpoint, timeoutMs=150, credential={"operator"})
-            val generation = api(endpoint, timeoutMs=3000, credential={"diagnosis"})
-            server.enqueue(MockResponse().setHeadersDelay(450, TimeUnit.MILLISECONDS).setBody("""{"status":"ok"}"""))
+            val ordinary = api(endpoint, timeoutMs=800, credential={"operator"})
+            val generation = api(endpoint, timeoutMs=DIAGNOSIS_TIMEOUT_MS, credential={"diagnosis"})
+            server.enqueue(MockResponse().setHeadersDelay(1400, TimeUnit.MILLISECONDS).setBody("""{"status":"ok"}"""))
             try {
                 ordinary.health()
                 fail("Expected the normal API deadline")
             } catch (_: IOException) {}
             val diagnosis = """{"mode":"fixture","generated_at":"2026-12-01T10:00:00Z","summary":"test","hypotheses":[],"observations":{},"checks":[],"limitations":[]}"""
-            server.enqueue(MockResponse().setHeadersDelay(450, TimeUnit.MILLISECONDS).setBody(diagnosis))
+            server.enqueue(MockResponse().setHeadersDelay(13, TimeUnit.SECONDS).setBody(diagnosis))
             assertEquals("fixture",generation.analyze("id").mode)
             assertEquals("Bearer operator",server.takeRequest(2,TimeUnit.SECONDS)?.getHeader("Authorization"))
             val post=server.takeRequest(2,TimeUnit.SECONDS)

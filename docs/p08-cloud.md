@@ -68,8 +68,15 @@ dc=(docker compose -p "$PROJECT" "${base_env[@]}" --env-file "$STATE/secrets.env
   -f compose.yaml -f compose.override.yaml -f compose.p08-cloud.yaml --profile incidents)
 "${dc[@]}" config --quiet
 
-# Для Caddyfile с несколькими сайтами сохраните другие блоки при подготовке кандидата.
-sudo install -m 644 alertmanager/Caddyfile.p08 /etc/caddy/Caddyfile.p08-next
+# Для выделенного Caddyfile укажите single. Для общего Caddyfile измените только блок Pulse.
+read -r -p "Caddyfile выделен только Pulse и не содержит дополнительных настроек? [single/edit]: " CADDY_LAYOUT
+case "$CADDY_LAYOUT" in
+  single) sudo install -m 644 alertmanager/Caddyfile.p08 /etc/caddy/Caddyfile.p08-next ;;
+  edit)
+    sudo cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.p08-next
+    sudoedit /etc/caddy/Caddyfile.p08-next ;;
+  *) exit 1 ;;
+esac
 sudo caddy validate --config /etc/caddy/Caddyfile.p08-next --adapter caddyfile
 
 "${dc[@]}" up -d --build --wait backend prometheus node-exporter alertmanager
