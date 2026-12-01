@@ -76,3 +76,9 @@ connectedDebugAndroidTest на API 33: шесть целей, измеренны
 Первый запуск Android выявил ошибку привязки onRefresh, второй остановился на неоднозначном селекторе Acknowledge. После исправлений повторный запуск прошёл. В логах эмулятора остались предупреждения графического драйвера. Ручная приёмка P07 на телефоне и облачный E2E не проводились.
 
 [Active](screenshots/p07/p07-active.png) · [Details](screenshots/p07/p07-details.png) · [Acknowledged](screenshots/p07/p07-acknowledged.png) · [Offline](screenshots/p07/p07-offline.png) · [Resolved](screenshots/p07/p07-resolved.png) · [Cloud debug APK](https://github.com/GafiTrue/Pulse/actions/runs/46589578310/artifacts/15459217255).
+
+### P07 после технического ревью — 01.12.2026
+
+На отдельном локальном Compose-стенде Pulse передал токены через защищённый временный env-файл и проверил конфигурацию Caddy 2.11.9. Через TLS localhost /health, /v1/servers, метрики demo-node и /v1/incidents вернули 401 без токена и 200 с токеном чтения. Регистрация с токеном чтения вернула 403. Внешний POST webhook и внутренний health через Caddy вернули 404. Секреты в журнал не выводились. Локальный TLS использовал тестовый сертификат Caddy. Операции на VM не выполнялись.
+
+В CI сценарий использует тот же реальный Docker Compose и эмулятор API 33. Тесты охватывают роли, лимит истории и заголовок полноты, передачу токена Retrofit, ошибку 503, сохранение времени и метаданных в Room и повторное открытие Android Keystore. Ссылки зелёных запусков для принятого SHA фиксируются в PR #20.

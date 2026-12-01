@@ -18,6 +18,8 @@ GET /v1/servers/{id}/metrics принимает window=15m (по умолчан�
 
 ## P07 Incident API
 
-GET /v1/incidents принимает status=active|resolved, severity=info|warning|critical, server_id, limit от 1 до 100 (50 по умолчанию) и offset от 0 до 10000. Порядок starts_at DESC, id DESC. GET /v1/incidents/{id} возвращает один инцидент. POST /v1/incidents/{id}/ack принимает Authorization: Bearer с отдельным операторским токеном, сохраняет первое acknowledged_at и возвращает обновлённый объект. Модель передаёт starts_at, ends_at и acknowledged_at в UTC. 401, 404 и 422 используют общий формат code, message, request_id.
+GET /v1/incidents принимает status=active|resolved, severity=info|warning|critical, server_id, limit от 1 до 100 (50 по умолчанию). Порядок starts_at DESC, id DESC. Ответ содержит один согласованный снимок последних записей, без offset-пагинации. X-Incident-History-Complete сообщает, поместились ли все записи с учётом фильтра. GET /v1/incidents/{id} возвращает один инцидент. POST /v1/incidents/{id}/ack принимает Authorization: Bearer с отдельным операторским токеном, сохраняет первое acknowledged_at и возвращает обновлённый объект. Модель передаёт starts_at, ends_at и acknowledged_at в UTC. 401, 404 и 422 используют общий формат code, message, request_id.
 
 Внутренний POST /internal/alertmanager принимает группу firing/resolved максимум из 100 событий, тело до 128 КиБ и отдельный секрет. Для resolved требуется endsAt не раньше startsAt. Усечённые пакеты и некорректные события отклоняются целиком. Эндпоинт исключён из публичной маршрутизации и автоматически генерируемой OpenAPI.
+
+При PULSE_REQUIRE_AUTH=1 весь внешний API требует Authorization: Bearer. PULSE_READ_TOKEN разрешает чтение. PULSE_ACK_TOKEN разрешает чтение и подтверждение. PULSE_REGISTER_TOKEN разрешает чтение и регистрацию. Отсутствие соответствующего ключа оставляет операцию закрытой. Внутренний health доступен контейнеру. Webhook использует свой секрет отдельно от внешнего API.
