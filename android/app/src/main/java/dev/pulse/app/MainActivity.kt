@@ -247,12 +247,12 @@ class MainActivity : ComponentActivity() {
                         startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/GafiTrue/Pulse")))
                     },profileError,{chartWindow=it},{signOutDialog=true},model::refreshPeriod)
                 if(signOutDialog) AlertDialog(onDismissRequest={signOutDialog=false},
-                    title={Text(stringResource(R.string.api_signout))},
+                    title={Text(stringResource(R.string.ux_signout))},
                     text={Text(stringResource(R.string.ux_signout_confirm))},
                     confirmButton={TextButton({
                         signOutDialog=false
                         changeSession(CredentialSlot.SignOut,null){}
-                    }) {Text(stringResource(R.string.api_signout))}},
+                    }) {Text(stringResource(R.string.ux_signout))}},
                     dismissButton={TextButton({signOutDialog=false}) {Text(stringResource(R.string.cancel))}})
                 if(diagnosisDialog) CredentialDialog(hasDiagnosisToken,{diagnosisDialog=false},R.string.diagnosis_access) { value, completed ->
                     changeSession(CredentialSlot.Diagnosis,value,completed)

@@ -66,7 +66,7 @@ internal fun refreshDelay(seconds:Int,failures:Int):Long =
         Text(stringResource(R.string.ux_security),style=Title)
         if(api!=null) TextButton(api) {Text(stringResource(R.string.api_signin))}
         TextButton(diagnostics) {Text(stringResource(R.string.diagnosis_access))}
-        TextButton(signOut) {Text(stringResource(R.string.api_signout),color=Red)}
+        TextButton(signOut) {Text(stringResource(R.string.ux_signout),color=Red)}
     }
     Panel {
         Text(stringResource(R.string.ux_language),style=Title)

@@ -4,6 +4,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.view.ContextThemeWrapper
+import android.os.Build
 import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -12,6 +15,20 @@ import java.io.File
 import java.util.UUID
 
 class SessionAndReportTest {
+    @Test fun launcherAndSplashUsePulseResources() {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        if(Build.VERSION.SDK_INT>=33) {
+            val icon=ctx.getDrawable(R.mipmap.pulse_icon) as AdaptiveIconDrawable
+            assertNotNull(icon.monochrome)
+        }
+        if(Build.VERSION.SDK_INT>=31) {
+            val attrs=ContextThemeWrapper(ctx,R.style.PulseLaunchTheme)
+                .obtainStyledAttributes(intArrayOf(android.R.attr.windowSplashScreenAnimatedIcon))
+            try { assertEquals(R.drawable.pulse_foreground,attrs.getResourceId(0,0)) }
+            finally {attrs.recycle()}
+        }
+    }
+
     @Test fun signOutAndReplacementIsolateBothCredentialsAndTemporaryReports() {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val origin="https://test.invalid/"+UUID.randomUUID()

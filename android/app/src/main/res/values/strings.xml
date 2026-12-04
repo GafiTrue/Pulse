@@ -244,6 +244,7 @@
     <string name="ux_view_server">View server</string>
     <string name="ux_view_metrics">View metrics</string>
     <string name="ux_session_error">Could not reset the session. Sign in to retry.</string>
+    <string name="ux_signout">Sign out</string>
     <string name="ux_signout_confirm">Sign out of the API and AI diagnostics? Cached infrastructure data and temporary reports will be removed. Your dashboard settings will be kept.</string>
     <string name="ux_not_synced">No successful update</string>
     <string name="ux_fresh">Up to date</string>

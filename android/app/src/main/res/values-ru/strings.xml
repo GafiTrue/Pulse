@@ -244,6 +244,7 @@
     <string name="ux_view_server">Открыть сервер</string>
     <string name="ux_view_metrics">Открыть метрики</string>
     <string name="ux_session_error">Не удалось сбросить сессию. Войдите, чтобы повторить попытку.</string>
+    <string name="ux_signout">Выйти</string>
     <string name="ux_signout_confirm">Выйти из API и ИИ-диагностики? Кеш инфраструктуры и временные отчёты будут удалены. Настройки дашборда сохранятся.</string>
     <string name="ux_not_synced">Ещё не обновлялось</string>
     <string name="ux_fresh">Актуально</string>

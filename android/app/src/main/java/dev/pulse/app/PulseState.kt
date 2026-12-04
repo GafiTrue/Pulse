@@ -58,13 +58,9 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     fun secondaryWindow(enabled:Boolean) {
         if(includeOtherWindow==enabled) return
         includeOtherWindow=enabled
-        if(enabled && sessionActive) refreshOtherWindow()
-        else {
-            otherRequest?.cancel()
-            otherObserver?.cancel()
-            otherConfirmed=null
-            mutable.update { it.copy(secondaryStale=true) }
-        }
+        if(enabled && sessionActive) {
+            if(state.value.secondaryStale) refreshOtherWindow()
+        } else otherRequest?.cancel()
     }
 
     private fun refreshOtherWindow() {
@@ -140,8 +136,8 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     }
 
     fun refreshPeriod(hour:Boolean) {
-        if(hour==state.value.hour) retry(refreshSecondary=false)
-        else refreshOtherWindow()
+        if(hour!=state.value.hour) refreshOtherWindow()
+        else if(refreshing==null) retry(refreshSecondary=false)
     }
 
     fun retry()=retry(refreshSecondary=true)
