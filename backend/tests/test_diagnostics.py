@@ -304,3 +304,170 @@ def test_daily_budget_survives_backend_process_restart(pipeline, monkeypatch):
         capture_output=True, text=True, timeout=10, check=True,
     )
     assert restarted.stdout.strip() == "diagnosis_daily_limit"
+
+
+GIGA_FIXTURE_KEY = "cHVsc2U6Zml4dHVyZQ=="
+
+
+@pytest.fixture
+def giga(monkeypatch):
+    from app.services import gigachat
+
+    monkeypatch.setenv("PULSE_LLM_PROVIDER", "gigachat")
+    monkeypatch.setenv("PULSE_GIGACHAT_AUTHORIZATION_KEY", GIGA_FIXTURE_KEY)
+    monkeypatch.setenv("PULSE_GIGACHAT_CA_FILE", "test-ca.pem")
+    monkeypatch.setenv("PULSE_GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
+    now = [100.0]
+    monkeypatch.setattr(gigachat, "time", lambda: 1_800_000_000 + now[0])
+    monkeypatch.setattr(gigachat, "monotonic", lambda: now[0])
+    monkeypatch.setattr(gigachat, "tls_context", lambda _: True)
+    gigachat.adapter.cache_clear()
+    try:
+        yield gigachat, now
+    finally:
+        gigachat.adapter.cache_clear()
+
+
+def giga_answer(cause="insufficient_data", evidence="incident", finish_reason="stop"):
+    import json
+
+    hypotheses = [{"cause": cause, "uncertainty": "high", "evidence": [evidence]}]
+    return httpx.Response(200, json={"choices": [{"finish_reason": finish_reason, "message": {
+        "role": "assistant", "content": json.dumps({"hypotheses": hypotheses})
+    }}]})
+
+
+@pytest.mark.parametrize("timestamp_scale", [1, 1000])
+def test_gigachat_oauth_reuses_token_and_refreshes_once(giga, monkeypatch, timestamp_scale):
+    import json
+    from uuid import UUID
+
+    provider, now = giga
+    requests = []
+
+    async def respond(request):
+        requests.append(request)
+        if str(request.url) == provider.OAUTH_URL:
+            await anyio.sleep(0.02)
+            assert request.headers["Authorization"] == "Basic " + GIGA_FIXTURE_KEY
+            assert UUID(request.headers["RqUID"]).version == 4
+            assert request.headers["Content-Type"] == "application/x-www-form-urlencoded"
+            assert request.content == b"scope=GIGACHAT_API_PERS"
+            expiry = int(provider.time()) + 1800
+            return httpx.Response(200, json={"access_token": f"test-token-{len(requests)}",
+                                            "expires_at": expiry * timestamp_scale})
+        assert str(request.url) == provider.CHAT_URL
+        assert request.headers["Authorization"].startswith("Bearer test-token-")
+        body = json.loads(request.content)
+        assert body["model"] == "GigaChat-3-Ultra"
+        assert body["max_tokens"] == 400
+        fmt = body["response_format"]
+        assert fmt["type"] == "json_schema" and fmt["strict"] is True
+        assert fmt["schema"]["required"] == ["hypotheses"]
+        assert fmt["schema"]["properties"]["hypotheses"]["items"]["additionalProperties"] is False
+        return giga_answer()
+
+    mock_provider(monkeypatch, respond)
+
+    async def generate():
+        _, result = await llm.analyze({}, {"insufficient_data": ["incident"]})
+        assert result.hypotheses[0].evidence == ["incident"]
+
+    async def multiple():
+        async with anyio.create_task_group() as tasks:
+            for _ in range(4):
+                tasks.start_soon(generate)
+
+    async def scenario():
+        await multiple()
+        now[0] += 1739
+        await generate()
+        assert len([r for r in requests if str(r.url) == provider.OAUTH_URL]) == 1
+        now[0] += 2
+        await multiple()
+
+    anyio.run(scenario)
+    oauth = [r for r in requests if str(r.url) == provider.OAUTH_URL]
+    assert len(oauth) == 2
+    assert len({r.headers["RqUID"] for r in oauth}) == 2
+
+
+@pytest.mark.parametrize(("failure", "expected"), [
+    ("oauth_401", "llm_provider_auth"), ("chat_403", "llm_provider_auth"),
+    ("oauth_expired", "llm_invalid_response"), ("chat_truncated", "llm_invalid_response"),
+])
+def test_gigachat_errors_do_not_retry_generation(giga, monkeypatch, failure, expected):
+    provider, _ = giga
+    calls = []
+
+    def respond(request):
+        oauth = str(request.url) == provider.OAUTH_URL
+        calls.append("oauth" if oauth else "chat")
+        if oauth:
+            if failure == "oauth_401":
+                return httpx.Response(401, text="sensitive upstream details")
+            expires = int(provider.time()) + (-1 if failure == "oauth_expired" else 1800)
+            return httpx.Response(200, json={"access_token": "test-token", "expires_at": expires})
+        if failure == "chat_403" and calls.count("chat") == 1:
+            return httpx.Response(403, text="sensitive chat details")
+        return giga_answer(finish_reason="length" if failure == "chat_truncated" else "stop")
+
+    mock_provider(monkeypatch, respond)
+
+    async def scenario():
+        with pytest.raises(llm.ProviderError) as error:
+            await llm.analyze({}, {})
+        assert error.value.code == expected
+        assert calls == (["oauth"] if failure.startswith("oauth_") else ["oauth", "chat"])
+        if failure == "chat_403":
+            assert (await llm.analyze({}, {}))[0] == "live"
+            assert calls == ["oauth", "chat", "oauth", "chat"]
+
+    anyio.run(scenario)
+
+
+@pytest.mark.parametrize(("cause", "evidence", "status", "error"), [
+    ("insufficient_data", "incident", 200, None),
+    ("invented_cause", "incident", 502, "llm_invalid_response"),
+    ("insufficient_data", "invented_id", 502, "llm_invalid_evidence"),
+])
+def test_gigachat_full_pipeline(pipeline, giga, monkeypatch, cause, evidence, status, error):
+    client, _, path, headers, operator = pipeline
+    provider, _ = giga
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        if str(request.url) == provider.OAUTH_URL:
+            return httpx.Response(200, json={"access_token": "test-token",
+                                            "expires_at": int(provider.time()) + 1800})
+        return giga_answer(cause, evidence)
+
+    mock_provider(monkeypatch, respond)
+    assert client.post(path, headers=operator).status_code == 403
+    assert not requests
+    result = client.post(path, headers=headers)
+    assert result.status_code == status
+    assert len(requests) == 2
+    if error:
+        assert result.json()["code"] == error
+        assert client.get(path, headers=operator).status_code == 404
+    else:
+        assert result.json()["mode"] == "live"
+        assert client.get(path, headers=operator).json() == result.json()
+
+
+def test_gigachat_oauth_uses_the_shared_provider_deadline(giga, monkeypatch):
+    provider, _ = giga
+    monkeypatch.setenv("PULSE_LLM_TIMEOUT", "1")
+    requests = []
+
+    async def respond(request):
+        requests.append(str(request.url))
+        await anyio.sleep_forever()
+
+    mock_provider(monkeypatch, respond)
+    with pytest.raises(llm.ProviderError) as error:
+        anyio.run(llm.analyze, {}, {})
+    assert error.value.code == "llm_timeout"
+    assert requests == [provider.OAUTH_URL]

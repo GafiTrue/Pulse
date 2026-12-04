@@ -1,0 +1,12 @@
+services:
+  backend:
+    volumes:
+      - type: bind
+        source: ${PULSE_GIGACHAT_CA_HOST:?Set the absolute path to the GigaChat CA bundle}
+        target: /etc/pulse/gigachat-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      PULSE_LLM_PROVIDER: gigachat
+      PULSE_GIGACHAT_CA_FILE: /etc/pulse/gigachat-ca.pem
