@@ -34,14 +34,14 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
 }
 
 @Composable internal fun DiagnosisScreen(state:DiagnosisState,incidents:List<IncidentRow>,select:(String)->Unit,
-    analyze:()->Unit,settings:()->Unit,previous:()->Unit={},saved:Map<String,DiagnosisDto> = emptyMap(),
+    analyze:()->Unit,previous:()->Unit={},saved:Map<String,DiagnosisDto> = emptyMap(),
     export:(ReportSource)->Unit={}) {
     val clipboard=LocalClipboardManager.current
     val current=incidents.firstOrNull { it.id==state.id }
     val clock=DateFormat.getDateTimeInstance()
     var confirm by remember { mutableStateOf(false) }
     Text(stringResource(R.string.diagnosis_title),style=Title)
-    TextButton(settings) { Text(stringResource(R.string.diagnosis_access)) }
+
     val pick=stringResource(R.string.diagnosis_select)
     Choice(pick,state.id,listOf<String?>(null)+(incidents.take(100).map {it.id}+saved.keys).distinct(),{id->
         incidents.firstOrNull {it.id==id}?.let {it.alert+" · "+it.server} ?: id?.let(saved::get)?.let { archived ->

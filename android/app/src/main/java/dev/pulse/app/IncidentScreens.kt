@@ -36,7 +36,7 @@ import java.util.Date
 @Composable internal fun IncidentDashboard(state:IncidentState, open:()->Unit) {
     val active=state.rows.filter { it.status=="active" }
     val top=active.minByOrNull { listOf("critical","warning","info").indexOf(it.severity) }
-    Panel(Modifier.clickable(onClick=open),if(top?.severity=="critical") Red else Violet) {
+    DashboardCard(Modifier.clickable(onClick = open)) {
         Text(stringResource(R.string.incidents),style=Title)
         IncidentStatus(state)
         if(state.synced) Text(stringResource(R.string.inc_active_count,active.size),color=Muted)
