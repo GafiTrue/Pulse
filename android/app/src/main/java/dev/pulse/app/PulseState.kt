@@ -23,7 +23,7 @@ internal sealed interface Registration {
 
 internal data class PulseState(val registration:Registration=Registration.Idle,val dark:Boolean?=null,val hour:Boolean=false,val link:Link=Link.Loading,
     val snapshot:Snapshot=Snapshot(),val issue:String="",val query:String="",val filter:ServerStatus?=null,
-    val stale:Boolean=true) {
+    val stale:Boolean=true,val secondary:Snapshot=Snapshot(),val secondaryStale:Boolean=true) {
     val nodes get()=snapshot.nodes
     val visibleNodes get()=nodes.filter { it.name.contains(query.trim(),ignoreCase=true) && (filter==null || it.status==filter) }
 }
@@ -33,6 +33,9 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     val state=mutable.asStateFlow()
     private var observer:Job?=null
     private var request:Job?=null
+    private var otherObserver:Job?=null
+    private var includeOtherWindow=false
+    private var otherConfirmed:Long?=null
     private val interval get()=if(state.value.hour) "1h" else "15m"
     private var generation=0L
     private var confirmed:Long?=null
@@ -45,13 +48,33 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
             stale=!fresh || System.currentTimeMillis()-(snapshot.updated ?: 0L)>60000) }
     }
 
+    fun secondaryWindow(enabled:Boolean) {
+        if(includeOtherWindow==enabled) return
+        includeOtherWindow=enabled
+        retry()
+    }
+
+    private fun reconcileOther(snapshot:Snapshot) {
+        mutable.update { it.copy(secondary=snapshot,
+            secondaryStale=otherConfirmed==null || otherConfirmed!=snapshot.updated ||
+                System.currentTimeMillis()-(snapshot.updated ?: 0L)>60000) }
+    }
+
     fun retry() {
         val ticket=++generation
         val key=interval
+        val other=if(key=="1h") "15m" else "1h"
+        val refreshOther=includeOtherWindow
         request?.cancel()
         observer?.cancel()
+        otherObserver?.cancel()
         confirmed=null
-        mutable.update { it.copy(link=Link.Loading,issue="",stale=true) }
+        otherConfirmed=null
+        if(refreshOther) otherObserver=viewModelScope.launch {
+            repository.observe(other).catch { if(ticket==generation) reconcileOther(Snapshot()) }
+                .collect { if(ticket==generation) reconcileOther(it) }
+        }
+        mutable.update { it.copy(link=Link.Loading,issue="",stale=true,secondaryStale=true) }
         observer=viewModelScope.launch {
             try {
                 repository.observe(key).collect { if(ticket==generation) reconcile(it) }
@@ -72,8 +95,21 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
                 if(ticket!=generation) return@launch
                 confirmed=version
                 reconcile(state.value.snapshot)
+                if(refreshOther) {
+                    try {
+                        val otherVersion=repository.refresh(other)
+                        if(ticket==generation) {
+                            otherConfirmed=otherVersion
+                            reconcileOther(state.value.secondary)
+                        }
+                    } catch(cancel:CancellationException) { throw cancel }
+                      catch(error:Exception) { if(ticket==generation) reconcileOther(state.value.secondary) }
+                }
                 delay(61000)
-                if(ticket==generation) reconcile(state.value.snapshot)
+                if(ticket==generation) {
+                    reconcile(state.value.snapshot)
+                    if(refreshOther) reconcileOther(state.value.secondary)
+                }
             } catch(cancel:CancellationException) { throw cancel }
             catch(e:Exception) {
                 val (link,detail)=failure(e)
@@ -100,7 +136,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
 
     fun window(hour:Boolean) {
         if(hour==state.value.hour) return
-        mutable.update { it.copy(hour=hour,snapshot=Snapshot(),link=Link.Loading,stale=true) }
+        mutable.update { it.copy(hour=hour,snapshot=Snapshot(),secondary=Snapshot(),link=Link.Loading,stale=true) }
         retry()
     }
     fun theme(dark:Boolean) {saveTheme(dark);mutable.update { it.copy(dark=dark) }}

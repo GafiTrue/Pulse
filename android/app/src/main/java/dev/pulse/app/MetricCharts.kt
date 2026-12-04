@@ -2,6 +2,8 @@ package dev.pulse.app
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -61,24 +63,28 @@ import java.util.Date
     }
 }
 
-@Composable internal fun MetricPlot(a:MetricAnalysis,hour:Boolean,window:(Boolean)->Unit,details:Boolean) {
+@Composable internal fun MetricPlot(a:MetricAnalysis,hour:Boolean,window:(Boolean)->Unit,details:Boolean,
+    showWindow:Boolean=true,fullscreen:(()->Unit)?=null) {
     val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val units=remember(a,locale){Units(a.metric,a.maximum ?: 0.0,locale)}
     val clock=DateFormat.getTimeInstance(DateFormat.MEDIUM)
     val grid=Edge
     var picked by remember(a) { mutableStateOf<Measurement?>(null) }
     var menu by remember { mutableStateOf(false) }
-    val title=stringResource(if(!details) R.string.cpu else a.metric.title)
+    val title=stringResource(if(!details && a.metric==Metric.CPU) R.string.cpu else a.metric.title)
     val previous=stringResource(R.string.previous_point)
     val next=stringResource(R.string.next_point)
     Panel {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(title,Modifier.weight(1f),style=Title)
-            Box {
+            if(showWindow) Box {
                 TextButton({menu=true}) { Text(stringResource(if(hour) R.string.window60 else R.string.window15)+" ▾") }
                 DropdownMenu(menu,{menu=false}) {
                     listOf(false,true).forEach { h -> DropdownMenuItem(text={Text(stringResource(if(h) R.string.window60 else R.string.window15))},onClick={menu=false;window(h)}) }
                 }
+            }
+            if(fullscreen!=null) IconButton(fullscreen) {
+                Icon(Icons.Outlined.OpenInFull,stringResource(R.string.ux_metric_chart))
             }
         }
         if(a.count==0) Text(stringResource(R.string.no_data),color=Muted)

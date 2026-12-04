@@ -70,6 +70,17 @@ class MainActivity : ComponentActivity() {
             DiagnosisViewModel(DiagnosisRepository(remote,database.dao(),generationApi))
         } }
     }
+    private val ux:PersonalizationViewModel by viewModels {
+        val prefs=getSharedPreferences("appearance",MODE_PRIVATE)
+        val legacy=if(!prefs.contains("dark")) Appearance.System
+            else if(prefs.getBoolean("dark",false)) Appearance.Dark else Appearance.Light
+        viewModelFactory { initializer {
+            val origin=java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray())
+            val db=Room.databaseBuilder(applicationContext,ProfileDatabase::class.java,"preferences-$origin.db").build()
+            PersonalizationViewModel(db.dao(),UxProfile(appearance=legacy))
+        } }
+    }
+
     override fun onResume() {
         super.onResume()
         incidents.refresh()
@@ -79,6 +90,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
+            val profile by ux.profile.collectAsStateWithLifecycle()
+            val needsOther=profile.widgets.any { it.metric()!=null && it.period.hour(state.hour)!=state.hour }
+            LaunchedEffect(needsOther) { model.secondaryWindow(needsOther) }
             val diagnosisState by diagnosis.state.collectAsStateWithLifecycle()
             val incidentState by incidents.state.collectAsStateWithLifecycle()
             var hasToken by remember { mutableStateOf(false) }
@@ -89,7 +103,11 @@ class MainActivity : ComponentActivity() {
                 hasDiagnosisToken=withContext(Dispatchers.IO) { diagnosisCredentials.read()!=null }
                 hasToken=withContext(Dispatchers.IO) { credentials.read()!=null }
             }
-            val dark = state.dark ?: isSystemInDarkTheme()
+            val dark = when(profile.appearance) {
+                Appearance.System -> isSystemInDarkTheme()
+                Appearance.Light -> false
+                Appearance.Dark -> true
+            }
             PulseTheme(dark) {
                 val bg = MaterialTheme.colorScheme.background.toArgb()
                 SideEffect {
@@ -108,9 +126,9 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                } else PulseApp(state,dark,model::theme,model::window,model::retry,model::search,model::filter,
+                } else PulseApp(state,dark,{ darkTheme -> ux.save({it.copy(appearance=if(darkTheme) Appearance.Dark else Appearance.Light)}) },model::window,model::retry,model::search,model::filter,
                     model::register,model::dismissRegistration,incidentState,incidents::refresh,incidents::acknowledge,
-                    {credentialsDialog=true},hasToken,diagnosisState,diagnosis::select,diagnosis::analyze,{diagnosisDialog=true})
+                    {credentialsDialog=true},hasToken,diagnosisState,diagnosis::select,diagnosis::analyze,{diagnosisDialog=true},profile,ux::save)
                 if(diagnosisDialog) CredentialDialog(hasDiagnosisToken,{diagnosisDialog=false},R.string.diagnosis_access) { value, completed ->
                     lifecycleScope.launch {
                         val saved=withContext(Dispatchers.IO) { runCatching { diagnosisCredentials.save(value) }.isSuccess }
@@ -137,8 +155,13 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable private fun PulseApp(state: PulseState,dark: Boolean,theme:(Boolean)->Unit,
-                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit, incidentState:IncidentState=IncidentState(), refreshIncidents:()->Unit={}, acknowledge:(String,String?)->Unit={_,_->}, authSettings:(()->Unit)?=null, savedCredential:Boolean=false, diagnosisState:DiagnosisState=DiagnosisState(), selectDiagnosis:(String)->Unit={}, runDiagnosis:()->Unit={}, diagnosisSettings:()->Unit={}) {
+                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit, incidentState:IncidentState=IncidentState(), refreshIncidents:()->Unit={}, acknowledge:(String,String?)->Unit={_,_->}, authSettings:(()->Unit)?=null, savedCredential:Boolean=false, diagnosisState:DiagnosisState=DiagnosisState(), selectDiagnosis:(String)->Unit={}, runDiagnosis:()->Unit={}, diagnosisSettings:()->Unit={},profile:UxProfile=UxProfile(),
+                                 saveProfile:((UxProfile)->UxProfile,(Boolean)->Unit)->Unit={_,_->}) {
     val nav=rememberNavController()
+    var customize by remember { mutableStateOf(false) }
+    if(customize) DashboardEditor(profile,state.nodes,{customize=false}) { widgets,preset,done ->
+        saveProfile({it.copy(widgets=widgets,preset=preset)},done)
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route ?: Screen.initial.name
     fun open(screen: Screen) {
@@ -187,28 +210,15 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                     TextButton(onClick={retry();if(dash) refreshIncidents()}) { Text(stringResource(R.string.refresh),color=Accent) }
                                 }
                                 SyncStatus(state)
-                                if(state.nodes.isEmpty() && dash) Panel { Text(stringResource(if(state.link==Link.Online) R.string.empty else state.link.label),color=Muted) }
-                                else if(dash) {
-                                    Panel(Modifier.clickable { open(Screen.Servers) }) {
-                                        Row {
-                                            val nodes=state.nodes
-                                            listOf(Triple(R.string.servers,nodes.size,Accent),Triple(R.string.available,nodes.count { it.status == ServerStatus.UP },Green),
-                                                Triple(R.string.down,nodes.count { it.status == ServerStatus.DOWN },Red), Triple(R.string.unknown,nodes.count { it.status == ServerStatus.UNKNOWN },Muted)).forEach { (label,count,color) ->
-                                                Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
-                                                    Row(verticalAlignment=Alignment.CenterVertically) {
-                                                        Box(Modifier.size(8.dp).background(color,CircleShape))
-                                                        Spacer(Modifier.width(6.dp));Text(count.toString(),style=Title)
-                                                    }
-                                                    Text(stringResource(label),style=MaterialTheme.typography.labelSmall,color=Muted)
-                                                }
-                                            }
-                                        }
+                                if(dash) {
+                                    TextButton({customize=true}) { Text(stringResource(R.string.ux_customize)) }
+                                    if(state.nodes.isEmpty()) Panel {
+                                        if(state.link==Link.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                        Text(stringResource(if(state.link==Link.Online) R.string.empty else state.link.label),color=Muted)
                                     }
-                                    val node=state.nodes.first()
-                                    Text(stringResource(R.string.data_scope,node.name),style=MaterialTheme.typography.labelSmall,color=Muted)
-                                    NodeMetrics(node,state.hour,window)
-
-                                    Feature(true) { open(Screen.AI) }
+                                    PersonalizedDashboard(profile,state,incidentState,diagnosisState.result,
+                                        { open(Screen.Servers) },{ open(Screen.Incidents) },{ open(Screen.AI) },
+                                        { name,_,_ -> nav.navigate("detail/"+name) },window)
                                 } else { ServerControls(state,search,filter,register,dismiss)
                                     if(state.visibleNodes.isEmpty()) Text(stringResource(R.string.no_matches),color=Muted)
                                     state.visibleNodes.forEach { node ->
@@ -218,7 +228,6 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                     }
                                     }
                                 }
-                                if(dash) IncidentDashboard(incidentState) { open(Screen.Incidents) }
                             }
                             Screen.Incidents -> IncidentFeed(incidentState,refreshIncidents) { nav.navigate("incident/$it") }
                             Screen.AI -> DiagnosisScreen(diagnosisState,incidentState.rows,selectDiagnosis,runDiagnosis,diagnosisSettings)
