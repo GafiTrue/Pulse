@@ -35,6 +35,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     private var request:Job?=null
     private var otherObserver:Job?=null
     private var includeOtherWindow=false
+    private var refreshing:Long?=null
     private var otherConfirmed:Long?=null
     private val interval get()=if(state.value.hour) "1h" else "15m"
     private var generation=0L
@@ -60,8 +61,13 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
                 System.currentTimeMillis()-(snapshot.updated ?: 0L)>60000) }
     }
 
+    fun autoRefresh() {
+        if(refreshing==null && connected()) retry()
+    }
+
     fun retry() {
         val ticket=++generation
+        refreshing=ticket
         val key=interval
         val other=if(key=="1h") "15m" else "1h"
         val refreshOther=includeOtherWindow
@@ -105,6 +111,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
                     } catch(cancel:CancellationException) { throw cancel }
                       catch(error:Exception) { if(ticket==generation) reconcileOther(state.value.secondary) }
                 }
+                if(refreshing==ticket) refreshing=null
                 delay(61000)
                 if(ticket==generation) {
                     reconcile(state.value.snapshot)
@@ -114,6 +121,8 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
             catch(e:Exception) {
                 val (link,detail)=failure(e)
                 if(ticket==generation) mutable.update { it.copy(link=link,stale=true,issue=detail) }
+            } finally {
+                if(refreshing==ticket) refreshing=null
             }
         }
     }

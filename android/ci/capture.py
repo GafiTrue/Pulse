@@ -118,6 +118,14 @@ def await_incident(status):
     raise RuntimeError("Missing live TargetDown " + status)
 
 
+def scroll_to(text, attempts=8):
+    for _ in range(attempts):
+        if label(ui(),text) is not None:
+            return
+        adb("shell","input","swipe","320","1000","320","380","350")
+    raise RuntimeError("Could not scroll to " + text)
+
+
 def incident_capture(name):
     (out / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
 
@@ -135,11 +143,35 @@ adb("shell","wm","size","640x1280")
 adb("shell","wm","density","240")
 launch()
 wait(lambda t: label(t,"Online") is not None and label(t,"Metrics for demo-node") is not None)
+tap("Settings", attribute="content-desc")
+incident_capture("ux-settings")
+tap("Auto-refresh interval: 30 s ▾")
+tap("Off")
+tap("Dashboard")
+theme("Light")
+incident_capture("ux-dashboard-light")
+theme("Dark")
+incident_capture("ux-dashboard-dark")
+tap("Customize Dashboard")
+incident_capture("ux-dashboard-customization")
+tap("Edit widget",attribute="content-desc")
+incident_capture("ux-widget-settings")
+tap("Cancel")
+tap("Add widget: Add widget ▾")
+tap("RAM",last=True)
+tap("Save")
+wait(lambda t: label(t,"Metrics for demo-node") is not None)
+adb("shell","am","force-stop",APP)
+launch()
+wait(lambda t: label(t,"Online") is not None and label(t,"Metrics for demo-node") is not None)
+tap("Customize Dashboard")
+incident_capture("ux-dashboard-reopened")
+tap("Cancel")
 # The range ends on a 30-second UTC grid. Wait for the exporter rate calculation.
 for _ in range(10):
     tree = ui()
     values = [n.get("text","") for n in tree.iter("node")]
-    if any(re.fullmatch(r"\d+%",v) and v not in ("100%","50%","0%") for v in values):
+    if any(re.fullmatch(r"\d+(?:[.,]\d+)?%",v) and v not in ("100%","50%","0%") for v in values):
         break
     time.sleep(6)
     tap("Refresh")
@@ -147,7 +179,25 @@ else:
     raise RuntimeError("No live utilization measurement")
 (out/"online.png").write_bytes(adb("exec-out","screencap","-p"))
 tap("Servers")
+incident_capture("ux-servers")
+tap("Add to favorites",attribute="content-desc")
+tap("Favorites")
+wait(lambda t: label(t,"demo-node") is not None)
+incident_capture("ux-favorites")
+tap("Favorites")
+tap("Groups")
+tap("Name")
+adb("shell","input","text","Monitoring")
+adb("shell","input","keyevent","4")
+tap("Save")
+incident_capture("ux-groups")
+tap("Cancel")
 tap("demo-node")
+chart("CPU")
+tap("Metric chart",attribute="content-desc")
+chart("CPU")
+incident_capture("ux-fullscreen-chart")
+adb("shell","input","keyevent","4")
 for metric in ("CPU","RAM","Disk","Network","Uptime","Availability"):
     tap(metric)
     choose_sample(metric)
@@ -198,6 +248,8 @@ tap("Acknowledge")
 wait(lambda t: label(t,"Acknowledged") is not None)
 assert target_down()["acknowledged"]
 incident_capture("p07-acknowledged")
+scroll_to("Timeline")
+incident_capture("ux-incident-timeline")
 tap("Dashboard")
 before = updated(wait(lambda t: updated(t) is not None))
 before_history=last_room_sample("15m")
@@ -242,6 +294,7 @@ tap(summary)
 tap("Analyze with AI")
 wait(lambda t: label(t,"Analyze again") is not None)
 tap("Analyze again")
+tap("Analyze again",last=True)
 wait(lambda t: label(t,"Demo result · fixture") is not None)
 diagnosis_url = "http://127.0.0.1:8000/v1/incidents/"+incident["id"]+"/diagnosis"
 for _ in range(20):
@@ -256,8 +309,14 @@ assert diagnosed["observations"]["incident"]["status"]=="resolved"
 assert any(v["source"]=="prometheus" for v in diagnosed["observations"].values())
 subprocess.run(COMPOSE+["stop","backend"],check=True)
 tap("Analyze again")
+tap("Analyze again",last=True)
 wait(lambda t: any(n.get("text","").startswith("Saved diagnosis · refresh unavailable") for n in t.iter("node")))
 incident_capture("p08-offline")
+scroll_to("Export diagnosis")
+tap("Export diagnosis")
+wait(lambda t: label(t,"Report preview") is not None)
+incident_capture("ux-export-preview-offline")
+adb("shell","input","keyevent","4")
 subprocess.run(COMPOSE+["up","-d","--wait","backend"],check=True)
 print("P08 resolved incident, real Prometheus context, fixture diagnosis and offline cache: PASS")
 adb("shell","cmd","locale","set-app-locales",APP,"--locales","ru-RU")
@@ -265,3 +324,11 @@ adb("shell","am","force-stop",APP)
 launch()
 wait(lambda t: label(t,"Обзор инфраструктуры") is not None and label(t,"Метрики demo-node") is not None)
 print("Pull-to-refresh recovery, details, Incidents, AI and Russian dashboard: PASS")
+adb("shell","input","keyevent","3")
+adb("shell","input","swipe","320","1110","320","340","400")
+try:
+    wait(lambda t: label(t,"Pulse") is not None,timeout=12)
+except RuntimeError:
+    print("Launcher app list did not expose the Pulse label to UIAutomator")
+else:
+    incident_capture("ux-launcher")
