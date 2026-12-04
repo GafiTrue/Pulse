@@ -1,0 +1,8 @@
+<resources>
+    <style name="PulseLaunchTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#10131D</item>
+        <item name="android:windowSplashScreenBackground">#10131D</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/pulse_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/pulse_icon_background</item>
+    </style>
+</resources>
