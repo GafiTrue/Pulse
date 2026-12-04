@@ -138,14 +138,15 @@ internal fun writeReport(target:OutputStream,body:String,format:ReportFormat) {
             val page=pdf.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber++).create())
             val canvas=page.canvas
             logo(canvas)
-            canvas.save()
             var next=row+1
             while(next<layout.lineCount && layout.getLineBottom(next)-start<=729) next++
-            val bottom=68f+layout.getLineBottom(next-1)-start
-            canvas.clipRect(46f,68f,550f,bottom)
-            canvas.translate(46f,68f-start)
-            layout.draw(canvas)
-            canvas.restore()
+            for(line in row until next) {
+                val left=layout.getLineStart(line)
+                var right=layout.getLineEnd(line)
+                if(right>left && text[right-1]=='\n') right--
+                if(right>left) canvas.drawText(text,left,right,
+                    46f+layout.getLineLeft(line),68f+layout.getLineBaseline(line)-start,paint)
+            }
             pdf.finishPage(page)
             row=next
         }

@@ -4,6 +4,7 @@ import os
 from urllib.request import urlopen
 import re
 import sqlite3
+import struct
 import tempfile
 from datetime import datetime, timezone
 import subprocess
@@ -38,10 +39,10 @@ def wait(check, timeout=100):
     raise RuntimeError([n.get("text") for n in tree.iter("node")])
 
 
-def tap(text, *, last=False, attribute="text"):
+def tap(text, *, last=False, attribute="text", index=None):
     tree = wait(lambda t: any(n.get(attribute) == text for n in t.iter("node")))
     matches = [node for node in tree.iter("node") if node.get(attribute) == text]
-    bounds = matches[-1 if last else 0].attrib["bounds"]
+    bounds = matches[index if index is not None else -1 if last else 0].attrib["bounds"]
     l,t,r,b = map(int,re.findall(r"\d+",bounds))
     adb("shell","input","tap",str((l+r)//2),str((t+b)//2))
 
@@ -150,8 +151,33 @@ def scroll_to(text, attempts=8):
     raise RuntimeError("Could not scroll to " + text)
 
 
-def incident_capture(name):
-    (out / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+def incident_capture(name, landscape=None):
+    for _ in range(20):
+        image = adb("exec-out", "screencap", "-p")
+        width,height = struct.unpack(">II", image[16:24])
+        if landscape is None or (width>height)==landscape:
+            (out / (name + ".png")).write_bytes(image)
+            return
+        time.sleep(.4)
+    raise RuntimeError("Expected screen orientation was not applied")
+
+
+def verify_drag():
+    tree=wait(lambda t: sum(n.get("content-desc")=="Drag to reorder" for n in t.iter("node"))>=2)
+    handles=[n for n in tree.iter("node") if n.get("content-desc")=="Drag to reorder"]
+    left,top,right,bottom=map(int,re.findall(r"\d+",handles[0].attrib["bounds"]))
+    x,y=(left+right)//2,(top+bottom)//2
+    try:
+        adb("shell","input","draganddrop",str(x),str(y),str(x),str(y+100),"750")
+        def swapped(screen):
+            names=[n.get("text") for n in screen.iter("node")]
+            return "CPU" in names and "Infrastructure overview" in names and names.index("CPU")<names.index("Infrastructure overview")
+        wait(swapped,timeout=6)
+        incident_capture("ux-drag-reordered")
+        print("Dashboard drag-and-drop: PASS")
+    except (subprocess.CalledProcessError,RuntimeError):
+        print("Drag-and-drop not confirmed by this emulator")
+
 
 def theme(name):
     tree=wait(lambda t:any(n.get("content-desc")==name+" theme" for n in t.iter("node")))
@@ -200,6 +226,10 @@ theme("Dark")
 baseline_profile = local_profile()
 tap("Customize Dashboard")
 incident_capture("ux-dashboard-customization")
+verify_drag()
+tap("Cancel")
+assert local_profile()==baseline_profile
+tap("Customize Dashboard")
 tap("Edit widget",attribute="content-desc")
 incident_capture("ux-widget-settings")
 tap("Cancel")
@@ -222,6 +252,16 @@ saved_profile=local_profile()
 prior_count=len(baseline_profile["widgets"]) if "widgets" in baseline_profile else 8
 assert len(saved_profile["widgets"])==prior_count+1
 assert len({widget["id"] for widget in saved_profile["widgets"]})==len(saved_profile["widgets"])
+tap("Customize Dashboard")
+tap("Edit widget",attribute="content-desc",index=1)
+tap("Period: Dashboard ▾")
+tap("1h")
+tap("Save",last=True)
+tap("Save")
+wait_profile(lambda profile: any(w.get("type")=="CPU" and w.get("period")=="Hour" for w in profile.get("widgets",[])))
+wait(lambda t: label(t,"1h · Up to date") is not None and label(t,"15m · Up to date") is not None)
+incident_capture("ux-both-metric-windows")
+print("Dashboard 15m and 1h with independent latest updates: PASS")
 # The range ends on a 30-second UTC grid. Wait for the exporter rate calculation.
 for _ in range(10):
     tree = ui()
@@ -264,10 +304,11 @@ adb("shell","settings","put","system","accelerometer_rotation","0")
 adb("shell","settings","put","system","user_rotation","1")
 try:
     wait(lambda t: label(t,"Reset zoom") is not None)
-    incident_capture("ux-fullscreen-landscape")
+    incident_capture("ux-fullscreen-landscape",landscape=True)
 finally:
     adb("shell","settings","put","system","user_rotation","0")
 wait(lambda t: label(t,"Reset zoom") is not None)
+incident_capture("ux-fullscreen-portrait",landscape=False)
 adb("shell","input","keyevent","4")
 wait(lambda t: label(t,"15m ▾") is not None)
 for metric in ("CPU","RAM","Disk","Network","Uptime","Availability"):

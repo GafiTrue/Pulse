@@ -71,6 +71,7 @@ class SessionAndReportTest {
                     val descriptor=ctx.contentResolver.openFileDescriptor(file,"r")!!
                     PdfRenderer(descriptor).use { pdf ->
                         assertTrue(pdf.pageCount>1)
+                        val texts=mutableListOf<String>()
                         for(index in 0 until pdf.pageCount) pdf.openPage(index).use { page ->
                             val rendered=Bitmap.createBitmap(page.width,page.height,Bitmap.Config.ARGB_8888)
                             rendered.eraseColor(Color.WHITE)
@@ -81,6 +82,18 @@ class SessionAndReportTest {
                                 (46 until minOf(550,page.width)).any { x -> pixels[y*page.width+x]!=Color.WHITE }
                             })
                             rendered.recycle()
+                            // The text API is available on API 35. The app still compiles against API 34.
+                            if(Build.VERSION.SDK_INT>=35) {
+                                val parts=page.javaClass.getMethod("getTextContents").invoke(page) as List<*>
+                                texts+=parts.filterNotNull().joinToString(" ") {
+                                    it.javaClass.getMethod("getText").invoke(it) as String
+                                }
+                            }
+                        }
+                        if(Build.VERSION.SDK_INT>=35) {
+                            assertTrue(texts.first().contains("Строка 1."))
+                            assertFalse(texts.first().contains("Последняя строка"))
+                            assertTrue(texts.last().contains("Последняя строка"))
                         }
                     }
                 }
