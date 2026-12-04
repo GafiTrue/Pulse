@@ -168,7 +168,7 @@ def verify_drag():
     left,top,right,bottom=map(int,re.findall(r"\d+",handles[0].attrib["bounds"]))
     x,y=(left+right)//2,(top+bottom)//2
     try:
-        adb("shell","input","draganddrop",str(x),str(y),str(x),str(y+100),"750")
+        adb("shell","input","swipe",str(x),str(y),str(x),str(y+125),"550")
         def swapped(screen):
             names=[n.get("text") for n in screen.iter("node")]
             return "CPU" in names and "Infrastructure overview" in names and names.index("CPU")<names.index("Infrastructure overview")
@@ -225,6 +225,7 @@ tap("Dashboard",last=True)
 theme("Dark")
 baseline_profile = local_profile()
 tap("Customize Dashboard")
+wait(lambda t: any(n.get("content-desc")=="Drag to reorder" for n in t.iter("node")))
 incident_capture("ux-dashboard-customization")
 verify_drag()
 tap("Cancel")

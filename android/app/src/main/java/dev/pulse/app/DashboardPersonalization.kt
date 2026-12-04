@@ -2,7 +2,7 @@ package dev.pulse.app
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -69,9 +69,9 @@ import java.util.Date
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.DragHandle,handle,Modifier.size(44.dp).padding(9.dp).pointerInput(widget.id) {
                                     var distance=0f
-                                    detectDragGesturesAfterLongPress(onDragStart={distance=0f}) { event,delta ->
+                                    detectVerticalDragGestures(onDragStart={distance=0f}) { event,delta ->
                                         event.consume()
-                                        distance+=delta.y
+                                        distance+=delta
                                         val threshold=52.dp.toPx()
                                         if(kotlin.math.abs(distance)>=threshold) {
                                             val from=draftLatest.indexOfFirst { it.id==widget.id }
