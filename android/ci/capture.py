@@ -170,7 +170,7 @@ def verify_drag():
     try:
         adb("shell","input","swipe",str(x),str(y),str(x),str(y+125),"550")
         def swapped(screen):
-            names=[n.get("text") for n in screen.iter("node")]
+            names=[" ".join(n.get("text","").split()) for n in screen.iter("node")]
             return "CPU" in names and "Infrastructure overview" in names and names.index("CPU")<names.index("Infrastructure overview")
         wait(swapped,timeout=6)
         incident_capture("ux-drag-reordered")

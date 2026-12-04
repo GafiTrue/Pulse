@@ -2,7 +2,9 @@ package dev.pulse.app
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -67,19 +69,26 @@ import java.util.Date
                         Panel {
                             val handle=stringResource(R.string.ux_drag)
                             Row(verticalAlignment=Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.DragHandle,handle,Modifier.size(44.dp).padding(9.dp).pointerInput(widget.id) {
-                                    var distance=0f
-                                    detectVerticalDragGestures(onDragStart={distance=0f}) { event,delta ->
-                                        event.consume()
-                                        distance+=delta
+                                Icon(Icons.Outlined.DragHandle,handle,Modifier.size(44.dp).pointerInput(widget.id) {
+                                    awaitEachGesture {
+                                        val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+                                        down.consume()
+                                        var distance=0f
                                         val threshold=52.dp.toPx()
-                                        if(kotlin.math.abs(distance)>=threshold) {
-                                            val from=draftLatest.indexOfFirst { it.id==widget.id }
-                                            moveLatest(widget.id,from+if(distance>0) 1 else -1)
-                                            distance=0f
-                                        }
+                                        do {
+                                            val event=awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id==down.id } ?: break
+                                            if(event.pressed) {
+                                                distance+=event.position.y-event.previousPosition.y
+                                                event.consume()
+                                                if(kotlin.math.abs(distance)>=threshold) {
+                                                    val from=draftLatest.indexOfFirst { it.id==widget.id }
+                                                    moveLatest(widget.id,from+if(distance>0) 1 else -1)
+                                                    distance=0f
+                                                }
+                                            }
+                                        } while(event.pressed)
                                     }
-                                })
+                                }.padding(9.dp))
                                 Text(types.getValue(widget.type),Modifier.weight(1f),style=Title)
                                 IconButton({editing=widget.id}) { Icon(Icons.Outlined.Edit,stringResource(R.string.ux_edit)) }
                                 IconButton({change(draft.filterNot { it.id==widget.id })}) { Icon(Icons.Outlined.Delete,stringResource(R.string.ux_remove)) }

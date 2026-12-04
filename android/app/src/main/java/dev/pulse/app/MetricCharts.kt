@@ -74,7 +74,14 @@ import java.util.Date
     val grid=Edge
     var picked by remember(a) { mutableStateOf<Measurement?>(null) }
     var viewport by remember(a.metric,hour) { mutableStateOf(ChartViewport()) }
-    val height=if(expanded) 245.dp else if(details) 126.dp else 94.dp
+    val configuration=androidx.compose.ui.platform.LocalConfiguration.current
+    val compact=expanded && configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val height=when {
+        compact -> (configuration.screenHeightDp-200).coerceIn(94,230).dp
+        expanded -> 245.dp
+        details -> 126.dp
+        else -> 94.dp
+    }
     var menu by remember { mutableStateOf(false) }
     val title=stringResource(if(!details && a.metric==Metric.CPU) R.string.cpu else a.metric.title)
     val previous=stringResource(R.string.previous_point)
@@ -88,11 +95,12 @@ import java.util.Date
                     listOf(false,true).forEach { h -> DropdownMenuItem(text={Text(stringResource(if(h) R.string.window60 else R.string.window15))},onClick={menu=false;window(h)}) }
                 }
             }
+            if(compact) TextButton({viewport=ChartViewport();picked=null}) { Text(stringResource(R.string.ux_reset_zoom)) }
             if(fullscreen!=null) IconButton(fullscreen) {
                 Icon(Icons.Outlined.OpenInFull,stringResource(R.string.ux_metric_chart))
             }
         }
-        if(expanded) TextButton({viewport=ChartViewport();picked=null}) { Text(stringResource(R.string.ux_reset_zoom)) }
+        if(expanded && !compact) TextButton({viewport=ChartViewport();picked=null}) { Text(stringResource(R.string.ux_reset_zoom)) }
         if(a.count==0) Text(stringResource(R.string.no_data),color=Muted)
         else {
             Row {

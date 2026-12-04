@@ -296,7 +296,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
     Surface(color=background,contentColor=Ink) {
         Column(Modifier.fillMaxSize().widthIn(max=680.dp).padding(horizontal=14.dp),
             horizontalAlignment=Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
+            if(!route.startsWith("chart/")) Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
                 Wave()
                 Column(Modifier.weight(1f).padding(horizontal=7.dp)) {
                     Text("Pulse",style=MaterialTheme.typography.titleLarge)
@@ -393,10 +393,17 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                     val stale=state.staleFor(chartHour)
                     val node=snapshot.nodes.firstOrNull { it.name==args.arguments?.getString("id") }
                     Page {
-                        TextButton({nav.popBackStack()}) { Text(stringResource(R.string.back)) }
-                        Text(stringResource(active.title),style=Title)
-                        Text(node?.name ?: args.arguments?.getString("id").orEmpty(),color=Muted)
-                        SnapshotFreshness(snapshot.updated,stale,chartHour)
+                        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()) {
+                            TextButton({nav.popBackStack()}) { Text(stringResource(R.string.back)) }
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(active.title),style=Title)
+                                Text(node?.name ?: args.arguments?.getString("id").orEmpty(),color=Muted)
+                            }
+                            if(androidx.compose.ui.platform.LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE)
+                                Column(Modifier.weight(1f)) { SnapshotFreshness(snapshot.updated,stale,chartHour) }
+                        }
+                        if(androidx.compose.ui.platform.LocalConfiguration.current.orientation!=Configuration.ORIENTATION_LANDSCAPE)
+                            SnapshotFreshness(snapshot.updated,stale,chartHour)
                         val analysis=remember(node?.history,active,chartHour) { MetricAnalysis(active,node?.history.orEmpty(),chartHour) }
                         MetricPlot(analysis,chartHour,{chartHour=it},true,expanded=true)
                         MetricSummary(analysis,stale || (active!=Metric.AVAILABILITY && node?.status!=ServerStatus.UP))
