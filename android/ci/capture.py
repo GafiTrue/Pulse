@@ -366,6 +366,12 @@ adb("shell","am","force-stop",APP)
 launch()
 wait(lambda t: label(t,"Обзор инфраструктуры") is not None and label(t,"Метрики demo-node") is not None)
 print("Pull-to-refresh recovery, details, Incidents, AI and Russian dashboard: PASS")
+adb("shell","settings","put","system","font_scale","1.45")
+try:
+    wait(lambda t: label(t,"Обзор инфраструктуры") is not None)
+    incident_capture("ux-dashboard-large-text-ru")
+finally:
+    adb("shell","settings","put","system","font_scale","1.0")
 adb("shell","input","keyevent","3")
 adb("shell","input","swipe","320","1110","320","340","400")
 try:

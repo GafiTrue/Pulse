@@ -58,6 +58,9 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
         text={Text(stringResource(R.string.ux_quota_prompt))},confirmButton={TextButton({confirm=false;analyze()}) {
             Text(stringResource(R.string.diagnosis_retry))
         }},dismissButton={TextButton({confirm=false}) {Text(stringResource(R.string.cancel))}})
+    state.result?.let { result ->
+        TextButton({export(current,result)}) { Text(stringResource(R.string.ux_export)) }
+    }
     if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if(state.error) {
         val explanation=when(state.status) {
@@ -120,7 +123,6 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
         Text(stringResource(R.string.diagnosis_limits),style=Title)
         result.limitations.filterNot { it.endsWith("Missing metrics: none") }.forEach {Text(it,color=Muted)}
     }
-    Button({export(current,result)}) { Text(stringResource(R.string.ux_export)) }
 }
 
 @Composable private fun EvidenceCard(evidence:Evidence) {

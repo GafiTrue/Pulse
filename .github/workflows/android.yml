@@ -75,8 +75,6 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: |
-            cd android
-            ./gradlew connectedDebugAndroidTest
+          script: ./android/gradlew -p android connectedDebugAndroidTest
       - if: always()
         run: docker compose -f infrastructure/compose.yaml --profile incidents down
