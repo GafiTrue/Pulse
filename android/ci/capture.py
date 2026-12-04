@@ -38,9 +38,9 @@ def wait(check, timeout=100):
     raise RuntimeError([n.get("text") for n in tree.iter("node")])
 
 
-def tap(text, *, last=False):
-    tree = wait(lambda t: label(t,text) is not None)
-    matches = [node for node in tree.iter("node") if node.get("text") == text]
+def tap(text, *, last=False, attribute="text"):
+    tree = wait(lambda t: any(n.get(attribute) == text for n in t.iter("node")))
+    matches = [node for node in tree.iter("node") if node.get(attribute) == text]
     bounds = matches[-1 if last else 0].attrib["bounds"]
     l,t,r,b = map(int,re.findall(r"\d+",bounds))
     adb("shell","input","tap",str((l+r)//2),str((t+b)//2))
@@ -179,12 +179,22 @@ incident_capture("p07-active")
 tap(summary)
 wait(lambda t: label(t,"TargetDown") is not None)
 incident_capture("p07-details")
-tap("Acknowledge")
-tap("Operator token")
+tap("API access", attribute="content-desc")
+tap("Access token")
 adb("shell","input","text",os.environ["PULSE_ACK_TOKEN"])
 adb("shell","input","keyevent","4")
-# The title and positive button both have this label.
-tap("Acknowledge", last=True)
+tap("Save")
+tap("Analyze with AI")
+tap("Diagnosis access")
+tap("Access token")
+adb("shell","input","text",os.environ["PULSE_DIAGNOSTIC_TOKEN"])
+adb("shell","input","keyevent","4")
+tap("Save")
+tap("Analyze with AI")
+wait(lambda t: label(t,"Demo result · fixture") is not None)
+tap("Incidents")
+tap(summary)
+tap("Acknowledge")
 wait(lambda t: label(t,"Acknowledged") is not None)
 assert target_down()["acknowledged"]
 incident_capture("p07-acknowledged")
@@ -228,8 +238,28 @@ tap("Resolved")
 wait(lambda t: label(t,summary) is not None)
 incident_capture("p07-resolved")
 print("Real TargetDown, UI acknowledgement, offline feed, preserved occurrence resolved: PASS")
-tap("AI")
-wait(lambda t: label(t,"AI analysis will become available when diagnostics are connected.") is not None)
+tap(summary)
+tap("Analyze with AI")
+wait(lambda t: label(t,"Analyze again") is not None)
+tap("Analyze again")
+wait(lambda t: label(t,"Demo result · fixture") is not None)
+diagnosis_url = "http://127.0.0.1:8000/v1/incidents/"+incident["id"]+"/diagnosis"
+for _ in range(20):
+    with urlopen(diagnosis_url,timeout=5) as response:
+        diagnosed=json.load(response)
+    if diagnosed["observations"]["incident"]["status"]=="resolved":
+        break
+    time.sleep(1)
+incident_capture("p08-diagnosis")
+assert diagnosed["mode"]=="fixture"
+assert diagnosed["observations"]["incident"]["status"]=="resolved"
+assert any(v["source"]=="prometheus" for v in diagnosed["observations"].values())
+subprocess.run(COMPOSE+["stop","backend"],check=True)
+tap("Analyze again")
+wait(lambda t: any(n.get("text","").startswith("Saved diagnosis · refresh unavailable") for n in t.iter("node")))
+incident_capture("p08-offline")
+subprocess.run(COMPOSE+["up","-d","--wait","backend"],check=True)
+print("P08 resolved incident, real Prometheus context, fixture diagnosis and offline cache: PASS")
 adb("shell","cmd","locale","set-app-locales",APP,"--locales","ru-RU")
 adb("shell","am","force-stop",APP)
 launch()

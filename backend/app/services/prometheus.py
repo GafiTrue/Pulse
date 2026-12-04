@@ -94,8 +94,8 @@ class Prometheus:
         return [Server(id=target, status={1: "up", 0: "down"}.get(statuses.get(target), "unknown"))
                 for target in targets]
 
-    def metrics(self, target, window):
-        end = int(time()) // STEP * STEP
+    def metrics(self, target, window, at=None):
+        end = int(time() if at is None else at) // STEP * STEP
         start = end - (900 if window == "15m" else 3600)
         resources = "|".join(f"pulse:{name}" for name in UNITS if name != "availability")
         selector = f'target_id="{target}"'

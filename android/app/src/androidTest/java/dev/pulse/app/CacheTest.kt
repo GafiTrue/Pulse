@@ -17,6 +17,8 @@ class CacheTest {
             var fail=false
             val active=java.util.concurrent.atomic.AtomicInteger()
             val peak=java.util.concurrent.atomic.AtomicInteger()
+            override suspend fun previousDiagnosis(id:String):DiagnosisDto=error("Unused")
+            override suspend fun analyze(id:String):DiagnosisDto=error("Unused")
             override suspend fun incidents(limit:Int)=retrofit2.Response.success(emptyList<IncidentDto>())
             override suspend fun acknowledge(id:String,bearer:String?):IncidentDto=error("Unused")
             override suspend fun health()=HealthDto("ok")

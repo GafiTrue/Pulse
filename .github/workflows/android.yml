@@ -10,7 +10,8 @@ jobs:
       - name: Generate isolated incident credentials
         shell: bash
         run: |
-          for key in PULSE_WEBHOOK_TOKEN PULSE_ACK_TOKEN; do
+          echo "PULSE_LLM_MODE=fixture" >> "$GITHUB_ENV"
+          for key in PULSE_WEBHOOK_TOKEN PULSE_ACK_TOKEN PULSE_DIAGNOSTIC_TOKEN; do
             token=$(openssl rand -hex 32)
             echo "::add-mask::$token"
             echo "$key=$token" >> "$GITHUB_ENV"
@@ -51,7 +52,7 @@ jobs:
           path: screenshots/*.png
           if-no-files-found: error
 
-      - name: Build P07 cloud debug APK
+      - name: Build cloud debug APK
         working-directory: android
         run: |
           ./gradlew --no-daemon -PpulseBackendUrl=https://153-51-182-113.sslip.io/ :app:assembleDebug

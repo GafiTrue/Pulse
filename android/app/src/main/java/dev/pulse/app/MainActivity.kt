@@ -40,6 +40,7 @@ import androidx.navigation.compose.*
 
 class MainActivity : ComponentActivity() {
     private val credentials by lazy { ApiCredentials(applicationContext,BuildConfig.BACKEND_URL) }
+    private val diagnosisCredentials by lazy { ApiCredentials(applicationContext,BuildConfig.BACKEND_URL,slot="diagnosis") }
     private val cloud get()=BuildConfig.BACKEND_URL.startsWith("https://")
     private val remote by lazy { api(BuildConfig.BACKEND_URL,credential=credentials::read) }
     private val model: PulseViewModel by viewModels {
@@ -61,6 +62,14 @@ class MainActivity : ComponentActivity() {
         } }
     }
 
+    private val diagnosis:DiagnosisViewModel by viewModels {
+        viewModelFactory { initializer {
+            val id=java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray())
+            val database=Room.databaseBuilder(applicationContext,DiagnosisDatabase::class.java,"diagnosis-$id.db").build()
+            val generationApi=api(BuildConfig.BACKEND_URL,DIAGNOSIS_TIMEOUT_MS,diagnosisCredentials::read)
+            DiagnosisViewModel(DiagnosisRepository(remote,database.dao(),generationApi))
+        } }
+    }
     override fun onResume() {
         super.onResume()
         incidents.refresh()
@@ -70,10 +79,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
+            val diagnosisState by diagnosis.state.collectAsStateWithLifecycle()
             val incidentState by incidents.state.collectAsStateWithLifecycle()
             var hasToken by remember { mutableStateOf(false) }
             var credentialsDialog by remember { mutableStateOf(false) }
+            var diagnosisDialog by remember { mutableStateOf(false) }
+            var hasDiagnosisToken by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
+                hasDiagnosisToken=withContext(Dispatchers.IO) { diagnosisCredentials.read()!=null }
                 hasToken=withContext(Dispatchers.IO) { credentials.read()!=null }
             }
             val dark = state.dark ?: isSystemInDarkTheme()
@@ -97,7 +110,14 @@ class MainActivity : ComponentActivity() {
                     }
                 } else PulseApp(state,dark,model::theme,model::window,model::retry,model::search,model::filter,
                     model::register,model::dismissRegistration,incidentState,incidents::refresh,incidents::acknowledge,
-                    if(cloud) ({credentialsDialog=true}) else null,hasToken)
+                    {credentialsDialog=true},hasToken,diagnosisState,diagnosis::select,diagnosis::analyze,{diagnosisDialog=true})
+                if(diagnosisDialog) CredentialDialog(hasDiagnosisToken,{diagnosisDialog=false},R.string.diagnosis_access) { value, completed ->
+                    lifecycleScope.launch {
+                        val saved=withContext(Dispatchers.IO) { runCatching { diagnosisCredentials.save(value) }.isSuccess }
+                        if(saved) hasDiagnosisToken=value!=null
+                        completed(saved)
+                    }
+                }
                 if(credentialsDialog) CredentialDialog(hasToken,{credentialsDialog=false}) { value, completed ->
                     lifecycleScope.launch {
                         val saved=withContext(Dispatchers.IO) { runCatching { credentials.save(value) }.isSuccess }
@@ -117,7 +137,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable private fun PulseApp(state: PulseState,dark: Boolean,theme:(Boolean)->Unit,
-                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit, incidentState:IncidentState=IncidentState(), refreshIncidents:()->Unit={}, acknowledge:(String,String?)->Unit={_,_->}, authSettings:(()->Unit)?=null, savedCredential:Boolean=false) {
+                                 window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit, incidentState:IncidentState=IncidentState(), refreshIncidents:()->Unit={}, acknowledge:(String,String?)->Unit={_,_->}, authSettings:(()->Unit)?=null, savedCredential:Boolean=false, diagnosisState:DiagnosisState=DiagnosisState(), selectDiagnosis:(String)->Unit={}, runDiagnosis:()->Unit={}, diagnosisSettings:()->Unit={}) {
     val nav=rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route ?: Screen.initial.name
@@ -202,7 +222,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                 if(dash) IncidentDashboard(incidentState) { open(Screen.Incidents) }
                             }
                             Screen.Incidents -> IncidentFeed(incidentState,refreshIncidents) { nav.navigate("incident/$it") }
-                            Screen.AI -> Feature(true,null)
+                            Screen.AI -> DiagnosisScreen(diagnosisState,incidentState.rows,selectDiagnosis,runDiagnosis,diagnosisSettings)
                         }
                     }
                 } }
@@ -211,7 +231,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                     Page {
                         TextButton(onClick={nav.popBackStack()}) { Text(stringResource(R.string.back)) }
                         if(row!=null) IncidentDetails(row,incidentState,
-                            {nav.navigate("detail/"+row.server)},savedCredential) {acknowledge(row.id,it)}
+                            {nav.navigate("detail/"+row.server)},savedCredential, {selectDiagnosis(row.id);open(Screen.AI)}) {acknowledge(row.id,it)}
                         else IncidentStatus(incidentState)
                     }
                 }
@@ -244,7 +264,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
     }
 }
 
-@Composable private fun CredentialDialog(hasToken:Boolean,dismiss:()->Unit,save:(String?,(Boolean)->Unit)->Unit) {
+@Composable private fun CredentialDialog(hasToken:Boolean,dismiss:()->Unit,title:Int=R.string.api_signin,save:(String?,(Boolean)->Unit)->Unit) {
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -252,7 +272,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
         busy=true
         save(value) { success -> busy=false;failed=!success;if(success) dismiss() }
     }
-    AlertDialog(onDismissRequest={if(!busy) dismiss()},title={Text(stringResource(R.string.api_signin))},
+    AlertDialog(onDismissRequest={if(!busy) dismiss()},title={Text(stringResource(title))},
         text={Column {
             OutlinedTextField(input,{input=it;failed=false},label={Text(stringResource(R.string.api_token))},
                 enabled=!busy,singleLine=true,visualTransformation=PasswordVisualTransformation())
@@ -297,7 +317,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
             Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
                 Text(stringResource(if(ai) R.string.ai_title else R.string.latest),style=Title)
                 Text(stringResource(if(open==null) { if(ai) R.string.ai_info else R.string.incident_info }
-                    else { if(ai) R.string.ai_off else R.string.incident_off }),style=MaterialTheme.typography.bodySmall,color=Muted)
+                    else { if(ai) R.string.diagnosis_pick else R.string.incident_off }),style=MaterialTheme.typography.bodySmall,color=Muted)
             }
             if(open!=null) Text("›",color=Muted)
         }

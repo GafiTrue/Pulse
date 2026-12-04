@@ -3,6 +3,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app/ app/
+RUN chmod -R a+rX app/
 RUN mkdir -p /var/lib/pulse && chown 65534:65534 /var/lib/pulse
 ENV PULSE_REGISTRY_DB=/var/lib/pulse/registry.sqlite
 USER 65534:65534
@@ -13,5 +14,6 @@ FROM runtime AS test
 USER root
 RUN pip install --no-cache-dir pytest==8.3.5 httpx==0.28.1
 COPY tests/ tests/
+RUN chmod -R a+rX tests/
 USER 65534:65534
 ENTRYPOINT ["python", "-m", "pytest", "-p", "no:cacheprovider"]
