@@ -255,4 +255,7 @@
     <string name="ux_at_analysis">Incident at analysis time</string>
     <string name="ux_current_incident">Latest known incident state</string>
     <string name="ux_incident_unavailable">Current state unavailable in the incident cache</string>
+    <string name="dashboard_health_ok">All servers available</string>
+    <string name="dashboard_health_degraded">Server unavailable</string>
+    <string name="dashboard_health_unknown">Server status uncertain</string>
 </resources>

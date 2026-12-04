@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import java.text.DateFormat
 import java.util.Date
@@ -208,6 +209,14 @@ import java.util.Date
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(widget.type.title), Modifier.weight(1f), style = Title)
                 Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = Muted)
+            }
+            if (updated != null && !state.stale && nodes.isNotEmpty()) {
+                val (summary, color) = when {
+                    counts[2] > 0 -> R.string.dashboard_health_degraded to Red
+                    counts[3] > 0 -> R.string.dashboard_health_unknown to Warning
+                    else -> R.string.dashboard_health_ok to Green
+                }
+                Text(stringResource(summary), style = MaterialTheme.typography.labelMedium, color = color)
             }
             HorizontalDivider(color = Edge)
             BoxWithConstraints {

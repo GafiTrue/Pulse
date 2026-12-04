@@ -49,14 +49,13 @@ internal val DashboardShape = RoundedCornerShape(12.dp)
             Modifier.semantics { heading() },
             style = DashboardHeading,
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(customize, modifier = Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 4.dp)) {
                 Icon(Icons.Outlined.Tune, null, Modifier.size(17.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.ux_customize))
             }
-            Spacer(Modifier.weight(1f))
-            TextButton({
+             TextButton({
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 refresh()
             }, contentPadding = PaddingValues(horizontal = 4.dp)) {
