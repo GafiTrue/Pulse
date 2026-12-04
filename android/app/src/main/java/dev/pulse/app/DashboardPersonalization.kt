@@ -1,7 +1,9 @@
 package dev.pulse.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -24,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import java.text.DateFormat
 import java.util.Date
@@ -51,9 +54,9 @@ import java.util.Date
     val moveLatest by rememberUpdatedState<(String,Int)->Unit>(::move)
     val draftLatest by rememberUpdatedState(draft)
     Dialog(onDismissRequest={if(!saving) dismiss()}) {
-        Surface(shape=CardShape) {
-            Column(Modifier.fillMaxWidth().heightIn(max=620.dp).padding(12.dp),verticalArrangement=Arrangement.spacedBy(Gap)) {
-                Text(stringResource(R.string.ux_customize),style=Title)
+        Surface(shape=DashboardShape) {
+            Column(Modifier.fillMaxWidth().heightIn(max=620.dp).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.ux_customize),style=MaterialTheme.typography.titleLarge)
                 val labels=Preset.entries.associateWith { stringResource(it.title) }
                 Choice(stringResource(R.string.ux_presets),preset,Preset.entries,{labels.getValue(it)}) {
                     preset=it;if(it!=Preset.Custom) draft=it.widgets()
@@ -66,7 +69,7 @@ import java.util.Date
                 if(draft.isEmpty()) Text(stringResource(R.string.ux_empty_layout),color=Muted)
                 LazyColumn(Modifier.weight(1f,fill=false),verticalArrangement=Arrangement.spacedBy(Gap)) {
                     itemsIndexed(draft,key={_,widget->widget.id}) { index,widget ->
-                        Panel {
+                        DashboardCard {
                             val handle=stringResource(R.string.ux_drag)
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.DragHandle,handle,Modifier.size(44.dp).pointerInput(widget.id) {
@@ -89,7 +92,11 @@ import java.util.Date
                                         } while(event.pressed)
                                     }
                                 }.padding(9.dp))
-                                Text(types.getValue(widget.type),Modifier.weight(1f),style=Title)
+                                Column(Modifier.weight(1f)) {
+                                    Text(types.getValue(widget.type),style=MaterialTheme.typography.titleSmall)
+                                    Text(stringResource(if (widget.large) R.string.ux_large else R.string.ux_small),
+                                        style=MaterialTheme.typography.bodySmall,color=Muted)
+                                }
                                 IconButton({editing=widget.id}) { Icon(Icons.Outlined.Edit,stringResource(R.string.ux_edit)) }
                                 IconButton({change(draft.filterNot { it.id==widget.id })}) { Icon(Icons.Outlined.Delete,stringResource(R.string.ux_remove)) }
                             }
@@ -193,21 +200,42 @@ import java.util.Date
         return
     }
     when(widget.type) {
-        WidgetType.Overview,WidgetType.Servers -> Panel(Modifier.clickable(onClick=openServers)) {
-            val nodes=state.nodes
-            Text(stringResource(widget.type.title),style=Title)
-            val labels=listOf(R.string.servers,R.string.available,R.string.down,R.string.unknown)
-            val counts=listOf(nodes.size,nodes.count { it.status==ServerStatus.UP },
-                nodes.count { it.status==ServerStatus.DOWN },nodes.count { it.status==ServerStatus.UNKNOWN })
+        WidgetType.Overview,WidgetType.Servers -> DashboardCard(Modifier.clickable(onClick=openServers)) {
+            val nodes = state.nodes
+            val updated = state.snapshot.updated
+            val labels = listOf(R.string.servers, R.string.available, R.string.down, R.string.unknown)
+            val counts = listOf(nodes.size, nodes.count { it.status == ServerStatus.UP },
+                nodes.count { it.status == ServerStatus.DOWN }, nodes.count { it.status == ServerStatus.UNKNOWN })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(widget.type.title), Modifier.weight(1f), style = Title)
+                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = Muted)
+            }
+            if (updated != null && !state.stale && nodes.isNotEmpty()) {
+                val (summary, color) = when {
+                    counts[2] > 0 -> R.string.dashboard_health_degraded to Red
+                    counts[3] > 0 -> R.string.dashboard_health_unknown to Warning
+                    else -> R.string.dashboard_health_ok to Green
+                }
+                Text(stringResource(summary), style = MaterialTheme.typography.labelMedium, color = color)
+            }
+            HorizontalDivider(color = Edge)
             BoxWithConstraints {
-                val perRow=if(maxWidth<285.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale>1.3f) 2 else 4
-                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    labels.indices.chunked(perRow).forEach { row ->
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                val columns = if (maxWidth < 285.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 2 else 4
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    labels.indices.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             row.forEach { index ->
+                                val color = when {
+                                    updated == null || state.stale || counts[index] == 0 -> Ink
+                                    index == 1 -> Green
+                                    index == 2 -> Red
+                                    index == 3 -> Warning
+                                    else -> Ink
+                                }
                                 Column(Modifier.weight(1f)) {
-                                    Text(if(state.snapshot.updated==null) "—" else counts[index].toString(),style=Title)
-                                    Text(stringResource(labels[index]),style=MaterialTheme.typography.labelSmall,color=Muted)
+                                    Text(if (updated == null) "—" else counts[index].toString(),
+                                        style = MetricNumber.copy(fontSize = 28.sp, lineHeight = 35.sp), color = color)
+                                    Text(stringResource(labels[index]), style = MaterialTheme.typography.bodySmall, color = Muted)
                                 }
                             }
                         }
@@ -216,23 +244,23 @@ import java.util.Date
             }
         }
         WidgetType.Recent -> IncidentDashboard(incidents,openIncidents)
-        WidgetType.Active,WidgetType.Critical -> Panel(Modifier.clickable(onClick=openIncidents)) {
+        WidgetType.Active,WidgetType.Critical -> DashboardCard(Modifier.clickable(onClick=openIncidents)) {
             Text(stringResource(widget.type.title),style=Title)
             val count=incidents.rows.count { it.status=="active" && (widget.type!=WidgetType.Critical || it.severity=="critical") }
             if(incidents.synced) {
-                Text(count.toString(),style=Title)
+                Text(count.toString(),style=MetricNumber,color=if(widget.type==WidgetType.Critical && count>0) Red else Ink)
                 Text(stringResource(R.string.ux_known_incidents),color=Muted)
                 Text(stringResource(if(incidents.complete) R.string.ux_complete_history else R.string.ux_partial_history),color=Muted)
                 SnapshotFreshness(incidents.updated.takeIf {it>0},incidents.stale)
             } else Text(stringResource(R.string.ux_no_samples),color=Muted)
         }
-        WidgetType.Favorites -> Panel(Modifier.clickable(onClick=openServers)) {
+        WidgetType.Favorites -> DashboardCard(Modifier.clickable(onClick=openServers)) {
             Text(stringResource(R.string.ux_favorites),style=Title)
             val names=state.nodes.filter { profile.servers[it.name]?.favorite==true }
                 .map { profile.servers[it.name]?.alias?.takeIf(String::isNotBlank) ?: it.name }
             Text(names.joinToString().ifEmpty { "—" },color=Muted)
         }
-        WidgetType.Diagnosis -> Panel(Modifier.clickable { openAi(diagnosis?.key) },tint=Lilac) {
+        WidgetType.Diagnosis -> DashboardCard(Modifier.clickable { openAi(diagnosis?.key) }) {
             Text(stringResource(R.string.ux_latest_diagnosis),style=Title)
             if(diagnosis==null) Text(stringResource(R.string.diagnosis_pick),color=Muted)
             else {
@@ -261,22 +289,27 @@ import java.util.Date
             showWindow=widget.period==WidgetPeriod.Dashboard,fullscreen=open)
         return
     }
-    Panel(Modifier.clickable(enabled=node!=null,onClick=open)) {
-        Text(stringResource(metric.title),style=Title)
-        Text(node?.name ?: (widget.server ?: "—"),color=Muted,style=MaterialTheme.typography.labelSmall)
-        SnapshotFreshness(updated,stale,hour)
-        Text(unit.format(current),style=MaterialTheme.typography.headlineSmall)
+    val fieldShape = if (widget.large) DashboardShape else RoundedCornerShape(9.dp)
+    DashboardCard(Modifier.clickable(enabled=node != null, onClick = open), shape = fieldShape) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(metric.title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (node != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(15.dp), tint = Muted)
+        }
+        Text(unit.format(current), style = MetricNumber)
         when(widget.style) {
             WidgetStyle.Gauge -> {
                 val track=Edge
                 val color=when { (current ?: 0.0)>=90-> Red; (current ?: 0.0)>=75-> Warning; else-> Accent }
-                Canvas(Modifier.fillMaxWidth().height(42.dp)) {
-                    val diameter=minOf(size.width-10.dp.toPx(),size.height*1.8f).coerceAtLeast(1f)
-                    val arc=Size(diameter,diameter)
-                    val point=Offset((size.width-diameter)/2,4.dp.toPx())
-                    val stroke=Stroke(5.dp.toPx(),cap=StrokeCap.Round)
-                    drawArc(track,180f,180f,false,point,arc,style=stroke)
-                    if(current!=null) drawArc(color,180f,(current*1.8).toFloat(),false,point,arc,style=stroke)
+                Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                    val y = size.height / 2
+                    val inset = 2.dp.toPx()
+                    val length = (size.width - 2 * inset).coerceAtLeast(0f)
+                    val start = Offset(inset, y)
+                    drawLine(track, start, Offset(inset + length, y), 3.dp.toPx(), StrokeCap.Round)
+                    if (current != null && current > 0) drawLine(
+                        color, start, Offset(inset + length * (current / 100).toFloat().coerceIn(0f, 1f), y),
+                        3.dp.toPx(), StrokeCap.Round,
+                    )
                 }
             }
             WidgetStyle.Stat -> if(current!=null && metric!=Metric.AVAILABILITY && metric!=Metric.UPTIME) {
@@ -315,5 +348,7 @@ import java.util.Date
             }
             else -> Unit
         }
+        Text(node?.name ?: (widget.server ?: "—"), color = Muted, style = TechnicalLabel)
+        SnapshotFreshness(updated, stale, hour, compactTime = true)
     }
 }

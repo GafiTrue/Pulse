@@ -255,4 +255,7 @@
     <string name="ux_at_analysis">Инцидент на момент анализа</string>
     <string name="ux_current_incident">Последнее известное состояние инцидента</string>
     <string name="ux_incident_unavailable">Текущее состояние недоступно в кеше инцидентов</string>
+    <string name="dashboard_health_ok">Все серверы доступны</string>
+    <string name="dashboard_health_degraded">Есть недоступные серверы</string>
+    <string name="dashboard_health_unknown">Статус части серверов неизвестен</string>
 </resources>
