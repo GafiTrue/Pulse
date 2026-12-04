@@ -23,7 +23,8 @@ jobs:
           cache: gradle
       - name: Install Android platform
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"'
-      - run: ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
+      - id: android_build
+        run: ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
         working-directory: android
       - name: Publish debug APK
         uses: actions/upload-artifact@v4
@@ -54,17 +55,20 @@ jobs:
           if-no-files-found: error
 
       - name: Build cloud debug APK
+        id: cloud_build
+        if: ${{ !cancelled() && steps.android_build.outcome == 'success' }}
         working-directory: android
         run: |
           ./gradlew --no-daemon -PpulseBackendUrl=https://153-51-182-113.sslip.io/ :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk pulse-cloud-debug.apk
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.cloud_build.outcome == 'success' }}
         with:
           name: pulse-cloud-debug
           path: android/pulse-cloud-debug.apk
           if-no-files-found: error
       - name: Verify profile, storage and launcher on Android API 35
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.android_build.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
