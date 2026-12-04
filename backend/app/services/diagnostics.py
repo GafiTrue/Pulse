@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 
 from starlette.exceptions import HTTPException
@@ -87,7 +88,11 @@ async def build(incident, evidence, allowed, missing, overlaps, coverage, teleme
                                      uncertainty=candidate.uncertainty))
         if check not in checks:
             checks.append(check)
+    provider = None
+    if mode == "live":
+        provider = ("gigachat-3-ultra" if os.getenv("PULSE_LLM_PROVIDER") == "gigachat" else "openai-compatible")
     return DiagnosticResponse(
+        provider=provider,
         mode=mode, generated_at=datetime.now(timezone.utc), hypotheses=hypotheses,
         summary="Incident observations for " + incident.server_id,
         observations=evidence, checks=checks, coverage=coverage, telemetry=telemetry,

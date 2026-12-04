@@ -116,6 +116,7 @@ class MetricCoverage(Contract):
 
 class DiagnosticResponse(Contract):
     mode: Literal["live", "fixture"]
+    provider: Literal["gigachat-3-ultra", "openai-compatible"] | None = None
     generated_at: Timestamp
     summary: str = ""
     telemetry: Literal["complete", "partial", "no_history", "unavailable", "unknown"] = "unknown"
