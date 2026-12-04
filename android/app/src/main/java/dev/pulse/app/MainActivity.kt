@@ -154,8 +154,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
             Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
                 Wave()
                 Column(Modifier.weight(1f).padding(horizontal=7.dp)) {
-                    Text("Pulse",style=MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(R.string.tagline),style=MaterialTheme.typography.labelSmall,color=Muted)
+                    Text("Pulse",style=MaterialTheme.typography.titleLarge)
                 }
                 if(authSettings!=null) IconButton(onClick=authSettings) {
                     Icon(Icons.Outlined.Key,stringResource(R.string.api_signin),tint=Accent)
