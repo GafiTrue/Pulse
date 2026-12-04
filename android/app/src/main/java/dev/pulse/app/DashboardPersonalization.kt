@@ -159,7 +159,7 @@ import java.util.Date
             rows.forEach { row ->
                 if(split) Row(horizontalArrangement=Arrangement.spacedBy(Gap)) {
                     row.forEach { widget -> key(widget.id) {
-                        Box(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f)) {
                             DashboardWidget(widget,state,profile,incidents,diagnosis,openServers,openIncidents,openAi,openMetric,window)
                         }
                     } }

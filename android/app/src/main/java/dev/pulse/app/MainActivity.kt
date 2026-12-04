@@ -271,7 +271,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                 val dash=screen==Screen.Dashboard
 
                                 Row(verticalAlignment=Alignment.CenterVertically) {
-                                    Text(stringResource(if(dash) R.string.overview else R.string.servers),Modifier.weight(1f),style=Title.copy(fontSize=21.sp))
+                                    Text(stringResource(if(dash) R.string.dashboard else R.string.servers),Modifier.weight(1f),style=Title.copy(fontSize=21.sp))
                                     TextButton(onClick={retry();if(dash) refreshIncidents()}) { Text(stringResource(R.string.refresh),color=Accent) }
                                 }
                                 SyncStatus(state)
