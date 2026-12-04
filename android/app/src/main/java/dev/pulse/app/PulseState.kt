@@ -47,6 +47,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     private var generation=0L
     private var confirmed:Long?=null
     private var registrationJob:Job?=null
+    private var appliedDefaultWindow:Boolean?=null
     init { if(startImmediately) retry() }
 
     private fun reconcile(snapshot:Snapshot) {
@@ -201,6 +202,12 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
         }
         val id=error?.requestId ?: http?.response()?.headers()?.get("X-Request-ID")
         return link to listOfNotNull(http?.code()?.toString(),error?.code,id).joinToString(" · ")
+    }
+
+    fun defaultWindow(hour:Boolean) {
+        if(appliedDefaultWindow==hour) return
+        appliedDefaultWindow=hour
+        window(hour)
     }
 
     fun window(hour:Boolean) {

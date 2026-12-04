@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
             var chartWindow by remember { mutableStateOf<Boolean?>(null) }
             val needsOther=profile.widgets.any { it.metric()!=null && it.period.hour(state.hour)!=state.hour } ||
                 chartWindow?.let { it!=state.hour }==true
-            LaunchedEffect(profile.hour) { model.window(profile.hour) }
+            LaunchedEffect(profile.hour) { model.defaultWindow(profile.hour) }
             val diagnosisState by diagnosis.state.collectAsStateWithLifecycle()
             val savedDiagnoses by diagnosis.saved.collectAsStateWithLifecycle()
             val incidentState by incidents.state.collectAsStateWithLifecycle()

@@ -126,6 +126,10 @@ class PulseViewModelTest {
             assertEquals(4L,vm.state.value.snapshotFor(true).updated)
             vm.secondaryWindow(false)
             assertEquals("short",vm.state.value.nodes.single().name)
+            vm.defaultWindow(false)
+            vm.window(true)
+            vm.defaultWindow(false)
+            assertTrue(vm.state.value.hour)
         } finally { vm.viewModelScope.cancel();runCurrent();Dispatchers.resetMain() }
     }
 
