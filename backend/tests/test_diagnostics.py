@@ -455,6 +455,7 @@ def test_gigachat_full_pipeline(pipeline, giga, monkeypatch, cause, evidence, st
     else:
         assert result.json()["mode"] == "live"
         assert result.json()["provider"] == "gigachat-3-ultra"
+        assert result.json()["incident_server"] == "demo-node"
         assert client.get(path, headers=operator).json() == result.json()
 
 

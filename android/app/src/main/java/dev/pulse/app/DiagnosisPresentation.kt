@@ -20,6 +20,12 @@ internal data class Evidence(val id:String,val fields:JsonObject) {
     fun value(name:String)= (fields[name] as? JsonPrimitive)?.content?.takeUnless { it=="null" }
     fun metric()=Metric.entries.firstOrNull { it.name.equals(value("metric"),true) }
 }
+internal data class AnalyzedIncident(val alert:String?,val server:String?,val status:String?,val start:String?,val end:String?)
+internal fun DiagnosisDto.analyzedIncident():AnalyzedIncident {
+    val record=observations["incident"]?.let { Evidence("incident",it) }
+    return AnalyzedIncident(record?.value("alert"),incidentServer,record?.value("status"),
+        record?.value("start"),record?.value("end"))
+}
 internal fun DiagnosisDto.evidence()=observations.map { (id,fields)->Evidence(id,fields) }
 internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provider) {
     "gigachat-3-ultra" -> "GigaChat 3 Ultra"
@@ -28,7 +34,8 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
 }
 
 @Composable internal fun DiagnosisScreen(state:DiagnosisState,incidents:List<IncidentRow>,select:(String)->Unit,
-    analyze:()->Unit,settings:()->Unit,previous:()->Unit={},export:(IncidentRow?,DiagnosisDto)->Unit={_,_->}) {
+    analyze:()->Unit,settings:()->Unit,previous:()->Unit={},saved:Map<String,DiagnosisDto> = emptyMap(),
+    export:(ReportSource)->Unit={}) {
     val clipboard=LocalClipboardManager.current
     val current=incidents.firstOrNull { it.id==state.id }
     val clock=DateFormat.getDateTimeInstance()
@@ -36,8 +43,11 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
     Text(stringResource(R.string.diagnosis_title),style=Title)
     TextButton(settings) { Text(stringResource(R.string.diagnosis_access)) }
     val pick=stringResource(R.string.diagnosis_select)
-    Choice(pick,state.id,listOf<String?>(null)+incidents.take(100).map {it.id},{id->
-        incidents.firstOrNull {it.id==id}?.let {it.alert+" · "+it.server} ?: pick
+    Choice(pick,state.id,listOf<String?>(null)+(incidents.take(100).map {it.id}+saved.keys).distinct(),{id->
+        incidents.firstOrNull {it.id==id}?.let {it.alert+" · "+it.server} ?: id?.let(saved::get)?.let { archived ->
+            val event=archived.analyzedIncident()
+            listOfNotNull(event.alert,event.server,id).joinToString(" · ")
+        } ?: pick
     }) {it?.let(select)}
     if(state.id==null) {
         Text(stringResource(R.string.diagnosis_pick),color=Muted)
@@ -59,7 +69,7 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
             Text(stringResource(R.string.diagnosis_retry))
         }},dismissButton={TextButton({confirm=false}) {Text(stringResource(R.string.cancel))}})
     state.result?.let { result ->
-        TextButton({export(current,result)}) { Text(stringResource(R.string.ux_export)) }
+        TextButton({export(ReportSource(current,result,state.id))}) { Text(stringResource(R.string.ux_export)) }
     }
     if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if(state.error) {

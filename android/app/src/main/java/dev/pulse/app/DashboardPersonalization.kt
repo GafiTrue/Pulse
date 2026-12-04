@@ -138,8 +138,8 @@ import java.util.Date
         dismissButton={TextButton(close) {Text(stringResource(R.string.cancel))}})
 }
 
-@Composable internal fun PersonalizedDashboard(profile:UxProfile,state:PulseState,incidents:IncidentState,diagnosis:DiagnosisDto?,
-    openServers:()->Unit,openIncidents:()->Unit,openAi:()->Unit,openMetric:(String,Metric,Boolean)->Unit,window:(Boolean)->Unit) {
+@Composable internal fun PersonalizedDashboard(profile:UxProfile,state:PulseState,incidents:IncidentState,diagnosis:Map.Entry<String,DiagnosisDto>?,
+    openServers:()->Unit,openIncidents:()->Unit,openAi:(String?)->Unit,openMetric:(String,Metric,Boolean)->Unit,window:(Boolean)->Unit) {
     if(profile.widgets.isEmpty()) Text(stringResource(R.string.ux_empty_layout),color=Muted)
     val rows=remember(profile.widgets) {
         buildList {
@@ -172,14 +172,14 @@ import java.util.Date
     }
 }
 
-@Composable private fun DashboardWidget(widget:Widget,state:PulseState,profile:UxProfile,incidents:IncidentState,diagnosis:DiagnosisDto?,
-    openServers:()->Unit,openIncidents:()->Unit,openAi:()->Unit,openMetric:(String,Metric,Boolean)->Unit,window:(Boolean)->Unit) {
+@Composable private fun DashboardWidget(widget:Widget,state:PulseState,profile:UxProfile,incidents:IncidentState,diagnosis:Map.Entry<String,DiagnosisDto>?,
+    openServers:()->Unit,openIncidents:()->Unit,openAi:(String?)->Unit,openMetric:(String,Metric,Boolean)->Unit,window:(Boolean)->Unit) {
     val metric=widget.metric()
     if(metric!=null) {
         val hour=widget.period.hour(state.hour)
-        val snapshot=if(hour==state.hour) state.snapshot else state.secondary
+        val snapshot=state.snapshotFor(hour)
         val node=if(widget.server==null) snapshot.nodes.firstOrNull() else snapshot.nodes.firstOrNull { it.name==widget.server }
-        MetricWidget(widget,metric,node,hour,if(hour==state.hour) state.stale else state.secondaryStale,
+        MetricWidget(widget,metric,node,hour,snapshot.updated,state.staleFor(hour),
             window,{ node?.let { openMetric(it.name,metric,hour) } })
         return
     }
@@ -187,14 +187,21 @@ import java.util.Date
         WidgetType.Overview,WidgetType.Servers -> Panel(Modifier.clickable(onClick=openServers)) {
             val nodes=state.nodes
             Text(stringResource(widget.type.title),style=Title)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                val labels=listOf(R.string.servers,R.string.available,R.string.down,R.string.unknown)
-                val counts=listOf(nodes.size, nodes.count { it.status==ServerStatus.UP },
-                    nodes.count { it.status==ServerStatus.DOWN },nodes.count { it.status==ServerStatus.UNKNOWN })
-                for(index in labels.indices) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if(state.snapshot.updated==null) "—" else counts[index].toString(),style=Title)
-                        Text(stringResource(labels[index]),style=MaterialTheme.typography.labelSmall,color=Muted)
+            val labels=listOf(R.string.servers,R.string.available,R.string.down,R.string.unknown)
+            val counts=listOf(nodes.size,nodes.count { it.status==ServerStatus.UP },
+                nodes.count { it.status==ServerStatus.DOWN },nodes.count { it.status==ServerStatus.UNKNOWN })
+            BoxWithConstraints {
+                val perRow=if(maxWidth<285.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale>1.3f) 2 else 4
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    labels.indices.chunked(perRow).forEach { row ->
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            row.forEach { index ->
+                                Column(Modifier.weight(1f)) {
+                                    Text(if(state.snapshot.updated==null) "—" else counts[index].toString(),style=Title)
+                                    Text(stringResource(labels[index]),style=MaterialTheme.typography.labelSmall,color=Muted)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -206,6 +213,8 @@ import java.util.Date
             if(incidents.synced) {
                 Text(count.toString(),style=Title)
                 Text(stringResource(R.string.ux_known_incidents),color=Muted)
+                Text(stringResource(if(incidents.complete) R.string.ux_complete_history else R.string.ux_partial_history),color=Muted)
+                SnapshotFreshness(incidents.updated.takeIf {it>0},incidents.stale)
             } else Text(stringResource(R.string.ux_no_samples),color=Muted)
         }
         WidgetType.Favorites -> Panel(Modifier.clickable(onClick=openServers)) {
@@ -214,21 +223,31 @@ import java.util.Date
                 .map { profile.servers[it.name]?.alias?.takeIf(String::isNotBlank) ?: it.name }
             Text(names.joinToString().ifEmpty { "—" },color=Muted)
         }
-        WidgetType.Diagnosis -> Panel(Modifier.clickable(onClick=openAi),tint=Lilac) {
+        WidgetType.Diagnosis -> Panel(Modifier.clickable { openAi(diagnosis?.key) },tint=Lilac) {
             Text(stringResource(R.string.ux_latest_diagnosis),style=Title)
-            Text(diagnosis?.summary ?: stringResource(R.string.diagnosis_pick),color=Muted)
+            if(diagnosis==null) Text(stringResource(R.string.diagnosis_pick),color=Muted)
+            else {
+                val result=diagnosis.value
+                val incident=incidents.rows.firstOrNull { it.id==diagnosis.key }
+                Text(incident?.alert ?: result.analyzedIncident().alert ?: diagnosis.key,color=Muted)
+                Text(incident?.server ?: result.analyzedIncident().server.orEmpty(),color=Muted)
+                Text(stringResource(if(result.mode=="fixture") R.string.diagnosis_fixture else R.string.diagnosis_live),color=Muted)
+                Text(formatTimestamp(java.time.Instant.parse(result.generated).toEpochMilli()),color=Muted)
+                Text(result.summary)
+            }
         }
         else -> Unit
     }
 }
 
-@Composable private fun MetricWidget(widget:Widget,metric:Metric,node:Node?,hour:Boolean,stale:Boolean,window:(Boolean)->Unit,open:()->Unit) {
+@Composable private fun MetricWidget(widget:Widget,metric:Metric,node:Node?,hour:Boolean,updated:Long?,stale:Boolean,window:(Boolean)->Unit,open:()->Unit) {
     val analysis=remember(node?.history,hour,metric) { MetricAnalysis(metric,node?.history.orEmpty(),hour) }
     val current=analysis.points.lastOrNull()?.value?.takeUnless { stale || node?.status!=ServerStatus.UP && metric!=Metric.AVAILABILITY }
     val unit=Units(metric,analysis.maximum ?: 1.0)
     if(widget.style==WidgetStyle.Series) {
         Text(node?.let { stringResource(R.string.data_scope,it.name) } ?: (widget.server ?: "—"),
             style=MaterialTheme.typography.labelSmall,color=Muted)
+        SnapshotFreshness(updated,stale,hour)
         MetricPlot(analysis,hour,if(widget.period==WidgetPeriod.Dashboard) window else { _ -> },false,
             showWindow=widget.period==WidgetPeriod.Dashboard,fullscreen=open)
         return
@@ -236,7 +255,7 @@ import java.util.Date
     Panel(Modifier.clickable(enabled=node!=null,onClick=open)) {
         Text(stringResource(metric.title),style=Title)
         Text(node?.name ?: (widget.server ?: "—"),color=Muted,style=MaterialTheme.typography.labelSmall)
-        if(stale && analysis.latest!=null) Text(stringResource(R.string.stale),color=Muted)
+        SnapshotFreshness(updated,stale,hour)
         Text(unit.format(current),style=MaterialTheme.typography.headlineSmall)
         when(widget.style) {
             WidgetStyle.Gauge -> {

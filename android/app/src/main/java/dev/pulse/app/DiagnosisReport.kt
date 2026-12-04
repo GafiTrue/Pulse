@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -32,7 +33,7 @@ import java.time.Instant
 
 private const val REPORT_LOGO_SVG="""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 42"><rect width="72" height="42" rx="10" fill="#202039"/><path d="M9 22H20L26 32L35 10L44 30L51 18L58 22H63" fill="none" stroke="#A78BFA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
 
-internal data class ReportSource(val incident:IncidentRow?,val diagnosis:DiagnosisDto)
+internal data class ReportSource(val incident:IncidentRow?,val diagnosis:DiagnosisDto,val incidentId:String?=incident?.id)
 
 internal fun diagnosisReport(source:ReportSource,generated:Instant,labels:(Int)->String):String {
     val (event,result)=source
@@ -42,12 +43,26 @@ internal fun diagnosisReport(source:ReportSource,generated:Instant,labels:(Int)-
         appendLine("# Pulse · "+labels(R.string.diagnosis_title))
         appendLine(labels(R.string.ux_report_generated)+": "+generated)
         appendLine(labels(R.string.ux_last_analysis)+": "+result.generated)
-        event?.let {
-            appendLine(labels(R.string.ux_server)+": "+clean(it.server))
-            appendLine(labels(R.string.ux_incident_event)+": "+clean(it.alert))
-            appendLine(labels(R.string.ux_status)+": "+labels(if(it.status=="active") R.string.ux_report_active else R.string.ux_report_resolved))
-            appendLine(labels(R.string.ux_alert_started)+": "+Instant.ofEpochMilli(it.start))
-            it.end?.let { end -> appendLine(labels(R.string.ux_alert_resolved)+": "+Instant.ofEpochMilli(end)) }
+        val analyzed=result.analyzedIncident()
+        fun field(label:Int,value:String?) { if(value!=null) appendLine(labels(label)+": "+clean(value)) }
+        fun status(value:String?)=when(value) {
+            "active" -> labels(R.string.ux_report_active)
+            "resolved" -> labels(R.string.ux_report_resolved)
+            else -> labels(R.string.ux_not_recorded)
+        }
+        field(R.string.ux_incident_id,source.incidentId)
+        field(R.string.ux_server,analyzed.server ?: event?.server ?: labels(R.string.ux_not_recorded))
+        field(R.string.ux_incident_event,analyzed.alert ?: event?.alert ?: labels(R.string.ux_not_recorded))
+        appendLine("## "+labels(R.string.ux_at_analysis))
+        field(R.string.ux_status,status(analyzed.status))
+        field(R.string.ux_alert_started,analyzed.start)
+        field(R.string.ux_alert_resolved,analyzed.end)
+        appendLine("## "+labels(R.string.ux_current_incident))
+        if(event==null) appendLine(labels(R.string.ux_incident_unavailable))
+        else {
+            field(R.string.ux_status,status(event.status))
+            field(R.string.ux_alert_started,Instant.ofEpochMilli(event.start).toString())
+            event.end?.let {field(R.string.ux_alert_resolved,Instant.ofEpochMilli(it).toString())}
         }
         appendLine(result.providerName() ?: if(result.mode=="fixture") labels(R.string.diagnosis_fixture) else labels(R.string.ux_provider_unknown))
         if(result.mode=="live") appendLine(labels(R.string.diagnosis_live))
@@ -160,7 +175,7 @@ private fun logo(canvas:Canvas) {
             scope.launch {
                 working=true
                 failed=!withContext(Dispatchers.IO) { runCatching {
-                    requireNotNull(context.contentResolver.openOutputStream(it)).use { out -> writeReport(out,report,ReportFormat.Pdf) }
+                    ReportFiles.write(context,it,report,ReportFormat.Pdf) { ensureActive() }
                 }.isSuccess }
                 saved=!failed;working=false
             }
@@ -171,7 +186,7 @@ private fun logo(canvas:Canvas) {
             scope.launch {
                 working=true
                 failed=!withContext(Dispatchers.IO) { runCatching {
-                    requireNotNull(context.contentResolver.openOutputStream(it)).use { out -> writeReport(out,report,ReportFormat.Markdown) }
+                    ReportFiles.write(context,it,report,ReportFormat.Markdown) { ensureActive() }
                 }.isSuccess }
                 saved=!failed;working=false
             }
@@ -197,7 +212,7 @@ private fun logo(canvas:Canvas) {
                     scope.launch {
                         working=true;saved=false
                         failed=!runCatching {
-                            val intent=withContext(Dispatchers.IO) { reportShare(context,report,chosen) }
+                            val intent=withContext(Dispatchers.IO) { ReportFiles.share(context,report,chosen) { ensureActive() } }
                             context.startActivity(Intent.createChooser(intent,null))
                         }.isSuccess
                         working=false
@@ -207,12 +222,31 @@ private fun logo(canvas:Canvas) {
         })
 }
 
-private fun reportShare(context:Context,report:String,format:ReportFormat):Intent {
-    val directory=File(context.cacheDir,"reports").apply {mkdirs()}
-    directory.listFiles()?.filter {System.currentTimeMillis()-it.lastModified()>86_400_000}?.forEach {it.delete()}
-    val file=File.createTempFile("pulse-",if(format==ReportFormat.Pdf) ".pdf" else ".md",directory)
-    file.outputStream().use { writeReport(it,report,format) }
-    val uri=FileProvider.getUriForFile(context,context.packageName+".reports",file)
-    return Intent(Intent.ACTION_SEND).setType(format.mime).putExtra(Intent.EXTRA_STREAM,uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+internal object ReportFiles {
+    @Synchronized fun write(context:Context,uri:android.net.Uri,report:String,format:ReportFormat,active:()->Unit) {
+        active()
+        requireNotNull(context.contentResolver.openOutputStream(uri)).use { writeReport(it,report,format) }
+    }
+
+    @Synchronized fun share(context:Context,report:String,format:ReportFormat,active:()->Unit):Intent {
+        active()
+        val directory=File(context.cacheDir,"reports").apply {mkdirs()}
+        directory.listFiles()?.filter {System.currentTimeMillis()-it.lastModified()>86_400_000}
+            ?.forEach { remove(context,it) }
+        val file=File.createTempFile("pulse-",if(format==ReportFormat.Pdf) ".pdf" else ".md",directory)
+        file.outputStream().use { writeReport(it,report,format) }
+        return Intent(Intent.ACTION_SEND).setType(format.mime).putExtra(Intent.EXTRA_STREAM,uri(context,file))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    @Synchronized fun clear(context:Context) {
+        File(context.cacheDir,"reports").listFiles()?.forEach { remove(context,it) }
+    }
+
+    private fun uri(context:Context,file:File)=FileProvider.getUriForFile(context,context.packageName+".reports",file)
+
+    private fun remove(context:Context,file:File) {
+        context.revokeUriPermission(uri(context,file),Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        check(file.delete() || !file.exists())
+    }
 }

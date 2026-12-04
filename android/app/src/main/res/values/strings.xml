@@ -243,4 +243,15 @@
     <string name="ux_about_ai">AI provides hypotheses that require human verification.</string>
     <string name="ux_view_server">View server</string>
     <string name="ux_view_metrics">View metrics</string>
+    <string name="ux_session_error">Could not reset the session. Sign in to retry.</string>
+    <string name="ux_signout_confirm">Sign out of the API and AI diagnostics? Cached infrastructure data and temporary reports will be removed. Your dashboard settings will be kept.</string>
+    <string name="ux_not_synced">No successful update</string>
+    <string name="ux_fresh">Up to date</string>
+    <string name="ux_complete_history">Complete incident history</string>
+    <string name="ux_partial_history">Partial incident history</string>
+    <string name="ux_incident_id">Incident ID</string>
+    <string name="ux_not_recorded">Not recorded</string>
+    <string name="ux_at_analysis">Incident at analysis time</string>
+    <string name="ux_current_incident">Current incident state</string>
+    <string name="ux_incident_unavailable">Current state unavailable in the incident cache</string>
 </resources>

@@ -24,16 +24,21 @@ internal sealed interface Registration {
 internal data class PulseState(val registration:Registration=Registration.Idle,val dark:Boolean?=null,val hour:Boolean=false,val link:Link=Link.Loading,
     val snapshot:Snapshot=Snapshot(),val issue:String="",val query:String="",val filter:ServerStatus?=null,
     val stale:Boolean=true,val secondary:Snapshot=Snapshot(),val secondaryStale:Boolean=true) {
+    fun snapshotFor(hour:Boolean)=if(hour==this.hour) snapshot else secondary
+    fun staleFor(hour:Boolean)=if(hour==this.hour) stale else secondaryStale
     val nodes get()=snapshot.nodes
     val visibleNodes get()=nodes.filter { it.name.contains(query.trim(),ignoreCase=true) && (filter==null || it.status==filter) }
 }
 internal class PulseViewModel(private val repository:ServerRepository,private val connected:()->Boolean,
-    initialDark:Boolean?=null,private val errorDispatcher:CoroutineDispatcher=Dispatchers.IO,private val saveTheme:(Boolean)->Unit={}):ViewModel() {
+    initialDark:Boolean?=null,startImmediately:Boolean=true,private val errorDispatcher:CoroutineDispatcher=Dispatchers.IO,private val saveTheme:(Boolean)->Unit={}):ViewModel() {
     private val mutable=MutableStateFlow(PulseState(dark=initialDark))
     val state=mutable.asStateFlow()
     private var observer:Job?=null
     private var request:Job?=null
     private var otherObserver:Job?=null
+    private var otherRequest:Job?=null
+    private var sessionActive=startImmediately
+    private var otherFreshness:Job?=null
     private var includeOtherWindow=false
     private var refreshing:Long?=null
     private var automatic:Pair<Long,PulseState>?=null
@@ -42,7 +47,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     private var generation=0L
     private var confirmed:Long?=null
     private var registrationJob:Job?=null
-    init { retry() }
+    init { if(startImmediately) retry() }
 
     private fun reconcile(snapshot:Snapshot) {
         val fresh=confirmed!=null && snapshot.updated==confirmed
@@ -53,6 +58,59 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     fun secondaryWindow(enabled:Boolean) {
         if(includeOtherWindow==enabled) return
         includeOtherWindow=enabled
+        if(enabled && sessionActive) refreshOtherWindow()
+        else {
+            otherRequest?.cancel()
+            otherObserver?.cancel()
+            otherConfirmed=null
+            mutable.update { it.copy(secondaryStale=true) }
+        }
+    }
+
+    private fun refreshOtherWindow() {
+        if(!includeOtherWindow || !sessionActive || otherRequest?.isActive==true) return
+        val primary=interval
+        val other=if(primary=="1h") "15m" else "1h"
+        if(otherObserver?.isActive!=true) otherObserver=viewModelScope.launch {
+            repository.observe(other).catch { mutable.update { it.copy(secondaryStale=true) } }
+                .collect { if(interval==primary) reconcileOther(it) }
+        }
+        otherRequest=viewModelScope.launch {
+            try {
+                val version=repository.refresh(other)
+                if(interval!=primary) return@launch
+                otherConfirmed=version
+                reconcileOther(state.value.secondary)
+                otherFreshness?.cancel()
+                otherFreshness=viewModelScope.launch {
+                    delay((version+60_001-System.currentTimeMillis()).coerceAtLeast(0))
+                    reconcileOther(state.value.secondary)
+                }
+            } catch(cancel:CancellationException) { throw cancel }
+              catch(error:Exception) {
+                otherConfirmed=null
+                reconcileOther(state.value.secondary)
+            }
+        }
+    }
+
+    suspend fun endSession() {
+        sessionActive=false
+        generation++
+        refreshing=null
+        automatic=null
+        confirmed=null
+        otherConfirmed=null
+        includeOtherWindow=false
+        mutable.value=PulseState(hour=state.value.hour)
+        val jobs=viewModelScope.coroutineContext[Job]?.children?.toList().orEmpty()
+        jobs.forEach { it.cancel() }
+        jobs.joinAll()
+    }
+
+    fun startSession() {
+        if(sessionActive) return
+        sessionActive=true
         retry()
     }
 
@@ -63,7 +121,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     }
 
     fun autoRefresh() {
-        if(refreshing!=null || !connected()) return
+        if(!sessionActive || refreshing!=null || !connected()) return
         val before=state.value
         retry()
         automatic=generation to before
@@ -77,26 +135,27 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
         refreshing=null
         request?.cancel()
         observer?.cancel()
-        otherObserver?.cancel()
+        otherRequest?.cancel()
         mutable.update { it.copy(link=before.link,stale=true,issue=before.issue) }
     }
 
-    fun retry() {
+    fun refreshPeriod(hour:Boolean) {
+        if(hour==state.value.hour) retry(refreshSecondary=false)
+        else refreshOtherWindow()
+    }
+
+    fun retry()=retry(refreshSecondary=true)
+
+    private fun retry(refreshSecondary:Boolean) {
+        if(!sessionActive) return
+        if(refreshSecondary) refreshOtherWindow()
         val ticket=++generation
         refreshing=ticket
         val key=interval
-        val other=if(key=="1h") "15m" else "1h"
-        val refreshOther=includeOtherWindow
         request?.cancel()
         observer?.cancel()
-        otherObserver?.cancel()
         confirmed=null
-        otherConfirmed=null
-        if(refreshOther) otherObserver=viewModelScope.launch {
-            repository.observe(other).catch { if(ticket==generation) reconcileOther(Snapshot()) }
-                .collect { if(ticket==generation) reconcileOther(it) }
-        }
-        mutable.update { it.copy(link=Link.Loading,issue="",stale=true,secondaryStale=true) }
+        mutable.update { it.copy(link=Link.Loading,issue="",stale=true) }
         observer=viewModelScope.launch {
             try {
                 repository.observe(key).collect { if(ticket==generation) reconcile(it) }
@@ -117,21 +176,10 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
                 if(ticket!=generation) return@launch
                 confirmed=version
                 reconcile(state.value.snapshot)
-                if(refreshOther) {
-                    try {
-                        val otherVersion=repository.refresh(other)
-                        if(ticket==generation) {
-                            otherConfirmed=otherVersion
-                            reconcileOther(state.value.secondary)
-                        }
-                    } catch(cancel:CancellationException) { throw cancel }
-                      catch(error:Exception) { if(ticket==generation) reconcileOther(state.value.secondary) }
-                }
                 if(refreshing==ticket) refreshing=null
                 delay(61000)
                 if(ticket==generation) {
                     reconcile(state.value.snapshot)
-                    if(refreshOther) reconcileOther(state.value.secondary)
                 }
             } catch(cancel:CancellationException) { throw cancel }
             catch(e:Exception) {
@@ -161,7 +209,12 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
 
     fun window(hour:Boolean) {
         if(hour==state.value.hour) return
-        mutable.update { it.copy(hour=hour,snapshot=Snapshot(),secondary=Snapshot(),link=Link.Loading,stale=true) }
+        otherObserver?.cancel()
+        otherObserver=null
+        otherRequest?.cancel()
+        otherRequest=null
+        otherConfirmed=null
+        mutable.update { it.copy(hour=hour,snapshot=Snapshot(),secondary=Snapshot(),link=Link.Loading,stale=true,secondaryStale=true) }
         retry()
     }
     fun theme(dark:Boolean) {saveTheme(dark);mutable.update { it.copy(dark=dark) }}

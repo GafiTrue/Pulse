@@ -20,12 +20,14 @@ class PulseViewModelTest {
         var networkError=false
         var reject=false
         var refreshes=0
+        val requested=mutableListOf<String>()
         override fun observe(window:String):Flow<Snapshot> = flow {
             if(readError) throw IllegalStateException("read failed")
             emitAll(if(window=="15m") short else long)
         }
         override suspend fun refresh(window:String):Long {
             refreshes++
+            requested.add(window)
             delay(10)
             if(networkError) throw IOException()
             return if(window=="15m") 3 else 4
@@ -101,6 +103,29 @@ class PulseViewModelTest {
             connected=false
             vm.autoRefresh();runCurrent()
             assertEquals(2,repo.refreshes)
+        } finally { vm.viewModelScope.cancel();runCurrent();Dispatchers.resetMain() }
+    }
+
+    @Test fun chartUsesOtherWindowWithoutMutatingDashboardOrDuplicatingRequests()=runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        lateinit var vm:PulseViewModel
+        try {
+            val repo=Repo()
+            vm=PulseViewModel(repo,{true})
+            advanceTimeBy(15);runCurrent()
+            repo.short.value=repo.short.value.copy(updated=3)
+            vm.secondaryWindow(true)
+            vm.secondaryWindow(true)
+            vm.refreshPeriod(true)
+            advanceTimeBy(15);runCurrent()
+            repo.long.value=repo.long.value.copy(updated=4)
+            runCurrent()
+            assertEquals(listOf("15m","1h"),repo.requested)
+            assertFalse(vm.state.value.hour)
+            assertEquals(3L,vm.state.value.snapshotFor(false).updated)
+            assertEquals(4L,vm.state.value.snapshotFor(true).updated)
+            vm.secondaryWindow(false)
+            assertEquals("short",vm.state.value.nodes.single().name)
         } finally { vm.viewModelScope.cancel();runCurrent();Dispatchers.resetMain() }
     }
 

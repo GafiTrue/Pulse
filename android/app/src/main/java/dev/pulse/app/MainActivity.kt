@@ -22,6 +22,8 @@ import android.net.Uri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,33 +71,42 @@ class MainActivity : ComponentActivity() {
     }
 
     private val remote by lazy { api(BuildConfig.BACKEND_URL,credential=credentials::read) }
+    private val endpointId=java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray())
+    private val metricsDb by lazy {
+        Room.databaseBuilder(applicationContext,PulseDatabase::class.java,"pulse-$endpointId.db").build()
+    }
+    private val incidentsDb by lazy {
+        Room.databaseBuilder(applicationContext,IncidentDatabase::class.java,"incidents-$endpointId.db")
+            .addMigrations(incidentMigration).build()
+    }
+    private val diagnosesDb by lazy {
+        Room.databaseBuilder(applicationContext,DiagnosisDatabase::class.java,"diagnosis-$endpointId.db").build()
+    }
+    private val session by lazy {
+        CredentialSession(applicationContext,endpointId.toString(),credentials,diagnosisCredentials) {
+            metricsDb.clearAllTables()
+            incidentsDb.clearAllTables()
+            diagnosesDb.clearAllTables()
+            ReportFiles.clear(applicationContext)
+        }
+    }
     private val model: PulseViewModel by viewModels {
-        val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         viewModelFactory { initializer {
-            val db = Room.databaseBuilder(applicationContext,PulseDatabase::class.java,
-                "pulse-" + java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray()) + ".db").build()
-            PulseViewModel(LiveRepository(remote,db.dao()),
-                { getSystemService(ConnectivityManager::class.java).activeNetwork != null }, if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null) {
-                prefs.edit().putBoolean("dark", it).apply()
-            }
+            PulseViewModel(LiveRepository(remote,metricsDb.dao()),
+                { getSystemService(ConnectivityManager::class.java).activeNetwork != null },startImmediately=false)
         } }
     }
     private val incidents:IncidentViewModel by viewModels {
-        viewModelFactory { initializer {
-            val id=java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray())
-            val database=Room.databaseBuilder(applicationContext,IncidentDatabase::class.java,"incidents-$id.db").addMigrations(incidentMigration).build()
-            IncidentViewModel(LiveIncidents(remote,database.dao()))
-        } }
+        viewModelFactory { initializer { IncidentViewModel(LiveIncidents(remote,incidentsDb.dao()),false) } }
     }
-
     private val diagnosis:DiagnosisViewModel by viewModels {
         viewModelFactory { initializer {
-            val id=java.util.UUID.nameUUIDFromBytes(BuildConfig.BACKEND_URL.toByteArray())
-            val database=Room.databaseBuilder(applicationContext,DiagnosisDatabase::class.java,"diagnosis-$id.db").build()
             val generationApi=api(BuildConfig.BACKEND_URL,DIAGNOSIS_TIMEOUT_MS,diagnosisCredentials::read)
-            DiagnosisViewModel(DiagnosisRepository(remote,database.dao(),generationApi))
+            DiagnosisViewModel(DiagnosisRepository(remote,diagnosesDb.dao(),generationApi),false)
         } }
     }
+    private var syncAllowed=false
+
     private val ux:PersonalizationViewModel by viewModels {
         val prefs=getSharedPreferences("appearance",MODE_PRIVATE)
         val legacy=if(!prefs.contains("dark")) Appearance.System
@@ -109,7 +120,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        incidents.refresh()
+        if(syncAllowed) incidents.refresh()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -118,8 +129,9 @@ class MainActivity : ComponentActivity() {
             val state by model.state.collectAsStateWithLifecycle()
             val profile by ux.profile.collectAsStateWithLifecycle()
             val profileError by ux.error.collectAsStateWithLifecycle()
-            val needsOther=profile.widgets.any { it.metric()!=null && it.period.hour(state.hour)!=state.hour }
-            LaunchedEffect(needsOther) { model.secondaryWindow(needsOther) }
+            var chartWindow by remember { mutableStateOf<Boolean?>(null) }
+            val needsOther=profile.widgets.any { it.metric()!=null && it.period.hour(state.hour)!=state.hour } ||
+                chartWindow?.let { it!=state.hour }==true
             LaunchedEffect(profile.hour) { model.window(profile.hour) }
             val diagnosisState by diagnosis.state.collectAsStateWithLifecycle()
             val savedDiagnoses by diagnosis.saved.collectAsStateWithLifecycle()
@@ -128,13 +140,61 @@ class MainActivity : ComponentActivity() {
             var credentialsDialog by remember { mutableStateOf(false) }
             var diagnosisDialog by remember { mutableStateOf(false) }
             var hasDiagnosisToken by remember { mutableStateOf(false) }
+            var ready by remember { mutableStateOf(false) }
+            var locked by remember { mutableStateOf(false) }
+            var working by remember { mutableStateOf(false) }
+            var sessionError by remember { mutableStateOf(false) }
+            var signOutDialog by remember { mutableStateOf(false) }
+            val allowed=ready && !working && !locked && (!cloud || hasToken)
             LaunchedEffect(Unit) {
-                hasDiagnosisToken=withContext(Dispatchers.IO) { diagnosisCredentials.read()!=null }
-                hasToken=withContext(Dispatchers.IO) { credentials.read()!=null }
+                try {
+                    val initial=withContext(Dispatchers.IO) { session.restore() }
+                    hasToken=initial.api
+                    hasDiagnosisToken=initial.diagnosis
+                    locked=initial.locked
+                } catch(cancel:CancellationException) { throw cancel }
+                  catch(error:Exception) { locked=true;sessionError=true }
+                ready=true
             }
-            LaunchedEffect(profile.refreshSeconds,hasToken) {
+            fun changeSession(slot:CredentialSlot, value:String?,completed:(Boolean)->Unit) {
+                if(working) return
+                working=true
+                syncAllowed=false
+                lifecycleScope.launch {
+                    try {
+                        coroutineScope {
+                            launch { model.endSession() }
+                            launch { incidents.endSession() }
+                            launch { diagnosis.endSession() }
+                        }
+                        val next=withContext(Dispatchers.IO) { session.change(slot,value) }
+                        hasToken=next.api
+                        hasDiagnosisToken=next.diagnosis
+                        locked=next.locked
+                        sessionError=false
+                        completed(true)
+                    } catch(cancel:CancellationException) { throw cancel }
+                      catch(error:Exception) {
+                        hasToken=false
+                        hasDiagnosisToken=false
+                        locked=true
+                        sessionError=true
+                        completed(false)
+                    } finally { working=false }
+                }
+            }
+            LaunchedEffect(allowed,needsOther) {
+                syncAllowed=allowed
+                if(allowed) {
+                    model.startSession()
+                    incidents.startSession()
+                    diagnosis.startSession()
+                    model.secondaryWindow(needsOther)
+                }
+            }
+            LaunchedEffect(profile.refreshSeconds,allowed) {
                 val seconds=profile.refreshSeconds
-                if(seconds==0 || cloud && !hasToken) return@LaunchedEffect
+                if(seconds==0 || !allowed) return@LaunchedEffect
                 lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     var failures=0
                     try {
@@ -169,13 +229,15 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightStatusBars=!dark; isAppearanceLightNavigationBars=!dark
                     }
                 }
-                if(cloud && !hasToken) {
+                if(!allowed) {
                     Surface(Modifier.fillMaxSize()) {
                         Box(contentAlignment=Alignment.Center) {
                             Column(horizontalAlignment=Alignment.CenterHorizontally) {
                                 Wave()
                                 Text("Pulse",style=MaterialTheme.typography.titleLarge)
-                                TextButton(onClick={credentialsDialog=true}) { Text(stringResource(R.string.api_signin)) }
+                                if(sessionError) Text(stringResource(R.string.ux_session_error),color=Red)
+                                if(ready && !working) TextButton(onClick={credentialsDialog=true}) { Text(stringResource(R.string.api_signin)) }
+                                else CircularProgressIndicator()
                             }
                         }
                     }
@@ -183,23 +245,20 @@ class MainActivity : ComponentActivity() {
                     model::register,model::dismissRegistration,incidentState,incidents::refresh,incidents::acknowledge,
                     {credentialsDialog=true},hasToken,diagnosisState,diagnosis::select,diagnosis::analyze,{diagnosisDialog=true},profile,ux::save,savedDiagnoses,diagnosis::previous,::applyLanguage,{
                         startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/GafiTrue/Pulse")))
-                    },profileError)
+                    },profileError,{chartWindow=it},{signOutDialog=true},model::refreshPeriod)
+                if(signOutDialog) AlertDialog(onDismissRequest={signOutDialog=false},
+                    title={Text(stringResource(R.string.api_signout))},
+                    text={Text(stringResource(R.string.ux_signout_confirm))},
+                    confirmButton={TextButton({
+                        signOutDialog=false
+                        changeSession(CredentialSlot.SignOut,null){}
+                    }) {Text(stringResource(R.string.api_signout))}},
+                    dismissButton={TextButton({signOutDialog=false}) {Text(stringResource(R.string.cancel))}})
                 if(diagnosisDialog) CredentialDialog(hasDiagnosisToken,{diagnosisDialog=false},R.string.diagnosis_access) { value, completed ->
-                    lifecycleScope.launch {
-                        val saved=withContext(Dispatchers.IO) { runCatching { diagnosisCredentials.save(value) }.isSuccess }
-                        if(saved) hasDiagnosisToken=value!=null
-                        completed(saved)
-                    }
+                    changeSession(CredentialSlot.Diagnosis,value,completed)
                 }
-                if(credentialsDialog) CredentialDialog(hasToken,{credentialsDialog=false}) { value, completed ->
-                    lifecycleScope.launch {
-                        val saved=withContext(Dispatchers.IO) { runCatching { credentials.save(value) }.isSuccess }
-                        if(saved) {
-                            hasToken=value!=null
-                            if(hasToken) { model.retry();incidents.retryAfterSignIn() }
-                        }
-                        completed(saved)
-                    }
+                if(credentialsDialog) CredentialDialog(hasToken,{credentialsDialog=false},showSignOut=false) { value, completed ->
+                    changeSession(CredentialSlot.Api,value,completed)
                 }
             }
         }
@@ -213,7 +272,8 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                  window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit, incidentState:IncidentState=IncidentState(), refreshIncidents:()->Unit={}, acknowledge:(String,String?)->Unit={_,_->}, authSettings:(()->Unit)?=null, savedCredential:Boolean=false, diagnosisState:DiagnosisState=DiagnosisState(), selectDiagnosis:(String)->Unit={}, runDiagnosis:()->Unit={}, diagnosisSettings:()->Unit={},profile:UxProfile=UxProfile(),
                                  saveProfile:((UxProfile)->UxProfile,(Boolean)->Unit)->Unit={_,_->},
                                  savedDiagnoses:Map<String,DiagnosisDto> = emptyMap(),previousDiagnosis:()->Unit={},
-                                 language:(Language)->Unit={},repositoryLink:()->Unit={},profileError:Boolean=false) {
+                                 language:(Language)->Unit={},repositoryLink:()->Unit={},profileError:Boolean=false,
+                                 demandChartWindow:(Boolean?)->Unit={},signOut:()->Unit={},refreshPeriod:(Boolean)->Unit={}) {
     val nav=rememberNavController()
     var customize by remember { mutableStateOf(false) }
     var favoriteOnly by remember { mutableStateOf(false) }
@@ -228,6 +288,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
         favoriteOnly=favorites
         nav.navigate(screen.name) { popUpTo(Screen.initial.name); launchSingleTop=true }
     }
+    var visibleChartPeriod by remember { mutableStateOf<Boolean?>(null) }
     val incidentRoute=route==Screen.Incidents.name || route.startsWith("incident/")
     LaunchedEffect(route) { if(route==Screen.Incidents.name) refreshIncidents() }
     val refreshing=if(incidentRoute) incidentState.loading else state.link==Link.Loading
@@ -258,7 +319,8 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
             val pull = rememberPullRefreshState(
                 refreshing=refreshing,
                 onRefresh={
-                    if(!incidentRoute) retry()
+                    if(route.startsWith("chart/")) visibleChartPeriod?.let(refreshPeriod)
+                    else if(!incidentRoute) retry()
                     if(incidentRoute || route==Screen.Dashboard.name) refreshIncidents()
                 }
             )
@@ -283,19 +345,16 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                             Text(stringResource(if(state.link==Link.Online) R.string.empty else state.link.label),color=Muted)
                                         }
                                     }
-                                    PersonalizedDashboard(profile,state,incidentState,savedDiagnoses.values.maxByOrNull { java.time.Instant.parse(it.generated) },
-                                        { open(Screen.Servers) },{ open(Screen.Incidents) },{ open(Screen.AI) },
-                                        { name,metric,hour ->
-                                            window(hour)
-                                            nav.navigate("chart/$name/${metric.name}")
-                                        },window)
+                                    PersonalizedDashboard(profile,state,incidentState,savedDiagnoses.maxByOrNull { java.time.Instant.parse(it.value.generated) },
+                                        { open(Screen.Servers) },{ open(Screen.Incidents) },{ id -> id?.let(selectDiagnosis);open(Screen.AI) },
+                                        { name,metric,hour -> nav.navigate("chart/$name/${metric.name}/$hour") },window)
                                 } else { ServerControls(state,search,filter,register,dismiss)
                                     ServerList(state,profile,incidentState,saveProfile,favoriteOnly) { nav.navigate("detail/"+it) }
                                 }
                             }
                             Screen.Incidents -> IncidentFeed(incidentState,refreshIncidents) { nav.navigate("incident/$it") }
                             Screen.AI -> DiagnosisScreen(diagnosisState,incidentState.rows,selectDiagnosis,runDiagnosis,
-                                diagnosisSettings,previousDiagnosis) {row,result->report=ReportSource(row,result)}
+                                diagnosisSettings,previousDiagnosis,savedDiagnoses) {report=it}
                         }
                     }
                 } }
@@ -307,9 +366,9 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                             LaunchedEffect(row.id) { selectDiagnosis(row.id) }
                             IncidentDetails(row,incidentState,
                                 {nav.navigate("detail/"+row.server)},savedCredential, {selectDiagnosis(row.id);open(Screen.AI)},
-                                {nav.navigate("chart/${row.server}/CPU")}) {acknowledge(row.id,it)}
+                                {nav.navigate("chart/${row.server}/CPU/${state.hour}")}) {acknowledge(row.id,it)}
                             val saved=savedDiagnoses[row.id]
-                            IncidentTimeline(row,saved) { if(saved!=null) report=ReportSource(row,saved) }
+                            IncidentTimeline(row,saved) { if(saved!=null) report=ReportSource(row,saved,row.id) }
                         } else IncidentStatus(incidentState)
                     }
                 }
@@ -319,21 +378,28 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                         TextButton({nav.popBackStack()}) {Text(stringResource(R.string.back))}
                         SettingsScreen(profile,state,saveProfile,{customize=true},{open(Screen.Servers,true)},
                             authSettings,diagnosisSettings,language,repositoryLink,recent?.let { saved ->
-                                {report=ReportSource(incidentState.rows.firstOrNull { it.id==saved.key },saved.value)}
-                            })
+                                {report=ReportSource(incidentState.rows.firstOrNull { it.id==saved.key },saved.value,saved.key)}
+                            },signOut)
                     }
                 }
-                composable("chart/{id}/{metric}") { args ->
+                composable("chart/{id}/{metric}/{hour}") { args ->
                     val active=Metric.valueOf(requireNotNull(args.arguments?.getString("metric")))
-                    val node=state.nodes.firstOrNull { it.name==args.arguments?.getString("id") }
+                    var chartHour by androidx.compose.runtime.saveable.rememberSaveable {
+                        mutableStateOf(args.arguments?.getString("hour").toBoolean())
+                    }
+                    SideEffect { visibleChartPeriod=chartHour;demandChartWindow(chartHour) }
+                    DisposableEffect(Unit) { onDispose { visibleChartPeriod=null;demandChartWindow(null) } }
+                    val snapshot=state.snapshotFor(chartHour)
+                    val stale=state.staleFor(chartHour)
+                    val node=snapshot.nodes.firstOrNull { it.name==args.arguments?.getString("id") }
                     Page {
                         TextButton({nav.popBackStack()}) { Text(stringResource(R.string.back)) }
                         Text(stringResource(active.title),style=Title)
                         Text(node?.name ?: args.arguments?.getString("id").orEmpty(),color=Muted)
-                        SyncStatus(state)
-                        val analysis=remember(node?.history,active,state.hour) { MetricAnalysis(active,node?.history.orEmpty(),state.hour) }
-                        MetricPlot(analysis,state.hour,window,true,expanded=true)
-                        MetricSummary(analysis,state.stale || (active!=Metric.AVAILABILITY && node?.status!=ServerStatus.UP))
+                        SnapshotFreshness(snapshot.updated,stale,chartHour)
+                        val analysis=remember(node?.history,active,chartHour) { MetricAnalysis(active,node?.history.orEmpty(),chartHour) }
+                        MetricPlot(analysis,chartHour,{chartHour=it},true,expanded=true)
+                        MetricSummary(analysis,stale || (active!=Metric.AVAILABILITY && node?.status!=ServerStatus.UP))
                     }
                 }
                 composable("detail/{id}") { back ->
@@ -345,7 +411,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                         SyncStatus(state)
                         TextButton(onClick=retry) { Text(stringResource(R.string.refresh)) }
                         if(node!=null) {
-                            MetricDetails(node,state.hour,window,metric,{nav.navigate("chart/${node.name}/${metric.name}")}) { metric=it }
+                            MetricDetails(node,state.hour,window,metric,{nav.navigate("chart/${node.name}/${metric.name}/${state.hour}")}) { metric=it }
                         }
                     }
                 }
@@ -367,7 +433,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
     }
 }
 
-@Composable private fun CredentialDialog(hasToken:Boolean,dismiss:()->Unit,title:Int=R.string.api_signin,save:(String?,(Boolean)->Unit)->Unit) {
+@Composable private fun CredentialDialog(hasToken:Boolean,dismiss:()->Unit,title:Int=R.string.api_signin,showSignOut:Boolean=true,save:(String?,(Boolean)->Unit)->Unit) {
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -385,7 +451,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
             Text(stringResource(R.string.api_save))
         }},
         dismissButton={
-            if(hasToken) TextButton({apply(null)},enabled=!busy) { Text(stringResource(R.string.api_signout)) }
+            if(hasToken && showSignOut) TextButton({apply(null)},enabled=!busy) { Text(stringResource(R.string.api_signout)) }
             else TextButton(dismiss,enabled=!busy) { Text(stringResource(R.string.cancel)) }
         })
 }

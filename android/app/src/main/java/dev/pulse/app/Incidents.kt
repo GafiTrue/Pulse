@@ -106,13 +106,17 @@ internal data class IncidentState(val rows:List<IncidentRow> = emptyList(),val s
     val loading:Boolean=true,val error:Boolean=false,val ackId:String?=null,val ackPending:Boolean=false,
     val ackError:Boolean=false,val ackSuccess:Boolean=false,val updated:Long=0,val complete:Boolean=false,val stale:Boolean=true,val unauthorized:Boolean=false)
 
-internal class IncidentViewModel(private val repository:IncidentRepository):ViewModel() {
+internal class IncidentViewModel(private val repository:IncidentRepository,startImmediately:Boolean=true):ViewModel() {
     private val mutable=MutableStateFlow(IncidentState())
     val state=mutable.asStateFlow()
     private var load:Job?=null
     private var automaticLoad:Job?=null
     private var freshness:Job?=null
-    init {
+    private var sessionActive=false
+    init { if(startImmediately) startSession() }
+    fun startSession() {
+        if(sessionActive) return
+        sessionActive=true
         viewModelScope.launch {
             repository.cache.catch { mutable.update { it.copy(error=true) } }.collect { data ->
                 mutable.update { it.copy(rows=data.rows,synced=data.synced,updated=data.updated,complete=data.complete,
@@ -125,6 +129,15 @@ internal class IncidentViewModel(private val repository:IncidentRepository):View
             }
         }
         refresh()
+    }
+    suspend fun endSession() {
+        sessionActive=false
+        val jobs=viewModelScope.coroutineContext[Job]?.children?.toList().orEmpty()
+        jobs.forEach { it.cancel() }
+        jobs.joinAll()
+        load=null
+        automaticLoad=null
+        mutable.value=IncidentState()
     }
     fun retryAfterSignIn() {
         load?.cancel()
@@ -145,7 +158,7 @@ internal class IncidentViewModel(private val repository:IncidentRepository):View
         mutable.update { it.copy(loading=false,stale=true) }
     }
     fun refresh() {
-        if(load?.isActive==true) return
+        if(!sessionActive || load?.isActive==true) return
         load=viewModelScope.launch {
             mutable.update { it.copy(loading=true,error=false,unauthorized=false) }
             try {
@@ -157,7 +170,7 @@ internal class IncidentViewModel(private val repository:IncidentRepository):View
         }
     }
     fun acknowledge(id:String,token:String?) {
-        if(state.value.ackPending) return
+        if(!sessionActive || state.value.ackPending) return
         viewModelScope.launch {
             mutable.update { it.copy(ackId=id,ackPending=true,ackError=false,ackSuccess=false) }
             try {

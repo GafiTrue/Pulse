@@ -243,4 +243,15 @@
     <string name="ux_about_ai">ИИ предлагает гипотезы, которые нужно проверить.</string>
     <string name="ux_view_server">Открыть сервер</string>
     <string name="ux_view_metrics">Открыть метрики</string>
+    <string name="ux_session_error">Не удалось сбросить сессию. Войдите, чтобы повторить попытку.</string>
+    <string name="ux_signout_confirm">Выйти из API и ИИ-диагностики? Кеш инфраструктуры и временные отчёты будут удалены. Настройки дашборда сохранятся.</string>
+    <string name="ux_not_synced">Ещё не обновлялось</string>
+    <string name="ux_fresh">Актуально</string>
+    <string name="ux_complete_history">Полная история инцидентов</string>
+    <string name="ux_partial_history">Неполная история инцидентов</string>
+    <string name="ux_incident_id">ID инцидента</string>
+    <string name="ux_not_recorded">Не зафиксировано</string>
+    <string name="ux_at_analysis">Инцидент на момент анализа</string>
+    <string name="ux_current_incident">Текущее состояние инцидента</string>
+    <string name="ux_incident_unavailable">Текущее состояние недоступно в кеше инцидентов</string>
 </resources>

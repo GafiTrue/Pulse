@@ -52,6 +52,20 @@ class PersonalizationTest {
         assertEquals(120_000L,refreshDelay(60,3))
     }
 
+    @Test fun archivedReportUsesAnalysisEvidenceAndDoesNotInventACurrentStatus() {
+        val result=DiagnosisDto("live","2026-12-04T09:00:00Z","Saved",
+            emptyList(),mapOf("incident" to JsonObject(mapOf("status" to JsonPrimitive("active"),
+                "alert" to JsonPrimitive("TargetDown"),"start" to JsonPrimitive("2026-12-04T08:55:00Z")))),
+            emptyList(),emptyList(),incidentServer="demo-node")
+        val report=diagnosisReport(ReportSource(null,result,"old-id"),Instant.EPOCH,Int::toString)
+        assertTrue(report.contains("old-id"))
+        assertTrue(report.contains("demo-node"))
+        assertTrue(report.contains("TargetDown"))
+        assertTrue(report.contains(R.string.ux_report_active.toString()))
+        assertTrue(report.contains(R.string.ux_incident_unavailable.toString()))
+        assertFalse(report.contains(R.string.ux_report_resolved.toString()))
+    }
+
     @Test fun reportAndTimelineOnlyUseActualOptionalEventsAndAllowlistedEvidence() {
         val row=IncidentRow("id","TargetDown","demo-node","critical","active","Untrusted annotation",
             "Authorization: Bearer should-not-appear",2000,null,null)

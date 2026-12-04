@@ -16,7 +16,7 @@ internal fun refreshDelay(seconds:Int,failures:Int):Long =
 @Composable internal fun SettingsScreen(profile:UxProfile,state:PulseState,
     save:((UxProfile)->UxProfile,(Boolean)->Unit)->Unit,customize:()->Unit,favorites:()->Unit,
     api:(()->Unit)?,diagnostics:()->Unit,language:(Language)->Unit,openRepository:()->Unit,
-    recentReport:(()->Unit)?) {
+    recentReport:(()->Unit)?,signOut:()->Unit) {
     var groups by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var reset by remember { mutableStateOf(false) }
@@ -66,6 +66,7 @@ internal fun refreshDelay(seconds:Int,failures:Int):Long =
         Text(stringResource(R.string.ux_security),style=Title)
         if(api!=null) TextButton(api) {Text(stringResource(R.string.api_signin))}
         TextButton(diagnostics) {Text(stringResource(R.string.diagnosis_access))}
+        TextButton(signOut) {Text(stringResource(R.string.api_signout),color=Red)}
     }
     Panel {
         Text(stringResource(R.string.ux_language),style=Title)

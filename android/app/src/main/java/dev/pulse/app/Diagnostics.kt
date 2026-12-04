@@ -28,7 +28,8 @@ import java.util.Date
     val summary:String, val hypotheses:List<HypothesisDto>, val observations:Map<String,JsonObject>,
     val checks:List<String>, val limitations:List<String>, @SerialName("manual_commands") val commands:List<String> = emptyList(),
     val telemetry:String = "", val coverage:Map<String,DiagnosisCoverage> = emptyMap(),
-    val provider:String?=null
+    val provider:String?=null,
+    @SerialName("incident_server") val incidentServer:String?=null
 )
 
 @Entity internal data class DiagnosisRow(@PrimaryKey val id:String,val body:String)
@@ -57,15 +58,34 @@ internal class DiagnosisRepository(private val api:PulseApi,private val dao:Diag
 internal data class DiagnosisState(val id:String?=null,val result:DiagnosisDto?=null,
     val busy:Boolean=false,val error:Boolean=false,val issue:String="",val status:Int?=null)
 
-internal class DiagnosisViewModel(private val repository:DiagnosisRepository):ViewModel() {
+internal class DiagnosisViewModel(private val repository:DiagnosisRepository,startImmediately:Boolean=true):ViewModel() {
     private val mutable=MutableStateFlow(DiagnosisState())
     val state=mutable.asStateFlow()
-    val saved=repository.saved.catch { emit(emptyMap()) }
-        .stateIn(viewModelScope,SharingStarted.Eagerly,emptyMap())
+    private val savedResults=MutableStateFlow<Map<String,DiagnosisDto>>(emptyMap())
+    val saved=savedResults.asStateFlow()
+    private var sessionActive=false
+    init { if(startImmediately) startSession() }
+    fun startSession() {
+        if(sessionActive) return
+        sessionActive=true
+        viewModelScope.launch {
+            repository.saved.catch { emit(emptyMap()) }.collect { savedResults.value=it }
+        }
+    }
+    suspend fun endSession() {
+        sessionActive=false
+        val jobs=viewModelScope.coroutineContext[Job]?.children?.toList().orEmpty()
+        jobs.forEach { it.cancel() }
+        jobs.joinAll()
+        request=null
+        read=null
+        savedResults.value=emptyMap()
+        mutable.value=DiagnosisState()
+    }
     private var read:Job?=null
     private var request:Job?=null
     fun select(id:String) {
-        if(state.value.id==id) return
+        if(!sessionActive || state.value.id==id) return
         request?.cancel()
         request=null
         read?.cancel()
@@ -79,6 +99,7 @@ internal class DiagnosisViewModel(private val repository:DiagnosisRepository):Vi
     fun analyze()=run(true)
     fun previous()=run(false)
     private fun run(generate:Boolean) {
+        if(!sessionActive) return
         val id=state.value.id ?: return
         if(request?.isActive==true) return
         request=viewModelScope.launch {
