@@ -75,6 +75,11 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: ./android/gradlew -p android connectedDebugAndroidTest
+          script: |
+            adb shell svc wifi disable
+            adb shell svc data disable
+            test "$(adb shell settings get global wifi_on | tr -d '\r')" = 0
+            test "$(adb shell settings get global mobile_data | tr -d '\r')" = 0
+            ./android/gradlew -p android connectedDebugAndroidTest
       - if: always()
         run: docker compose -f infrastructure/compose.yaml --profile incidents down

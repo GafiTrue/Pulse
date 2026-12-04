@@ -253,6 +253,6 @@
     <string name="ux_incident_id">ID инцидента</string>
     <string name="ux_not_recorded">Не зафиксировано</string>
     <string name="ux_at_analysis">Инцидент на момент анализа</string>
-    <string name="ux_current_incident">Текущее состояние инцидента</string>
+    <string name="ux_current_incident">Последнее известное состояние инцидента</string>
     <string name="ux_incident_unavailable">Текущее состояние недоступно в кеше инцидентов</string>
 </resources>

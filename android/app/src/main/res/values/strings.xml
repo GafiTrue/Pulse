@@ -253,6 +253,6 @@
     <string name="ux_incident_id">Incident ID</string>
     <string name="ux_not_recorded">Not recorded</string>
     <string name="ux_at_analysis">Incident at analysis time</string>
-    <string name="ux_current_incident">Current incident state</string>
+    <string name="ux_current_incident">Latest known incident state</string>
     <string name="ux_incident_unavailable">Current state unavailable in the incident cache</string>
 </resources>
