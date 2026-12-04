@@ -136,17 +136,22 @@ class MainActivity : ComponentActivity() {
                 if(seconds==0 || cloud && !hasToken) return@LaunchedEffect
                 lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     var failures=0
-                    while(true) {
-                        delay(refreshDelay(seconds,failures))
-                        if(getSystemService(ConnectivityManager::class.java).activeNetwork!=null) {
-                            failures=when(model.state.value.link) {
-                                Link.Online -> 0
-                                Link.Loading -> failures
-                                else -> (failures+1).coerceAtMost(3)
+                    try {
+                        while(true) {
+                            delay(refreshDelay(seconds,failures))
+                            if(getSystemService(ConnectivityManager::class.java).activeNetwork!=null) {
+                                failures=when(model.state.value.link) {
+                                    Link.Online -> 0
+                                    Link.Loading -> failures
+                                    else -> (failures+1).coerceAtMost(3)
+                                }
+                                model.autoRefresh()
+                                incidents.autoRefresh()
                             }
-                            model.autoRefresh()
-                            incidents.refresh()
                         }
+                    } finally {
+                        model.stopAutomaticRefresh()
+                        incidents.stopAutomaticRefresh()
                     }
                 }
             }

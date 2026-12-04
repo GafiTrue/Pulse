@@ -36,6 +36,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     private var otherObserver:Job?=null
     private var includeOtherWindow=false
     private var refreshing:Long?=null
+    private var automatic:Pair<Long,PulseState>?=null
     private var otherConfirmed:Long?=null
     private val interval get()=if(state.value.hour) "1h" else "15m"
     private var generation=0L
@@ -62,7 +63,22 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     }
 
     fun autoRefresh() {
-        if(refreshing==null && connected()) retry()
+        if(refreshing!=null || !connected()) return
+        val before=state.value
+        retry()
+        automatic=generation to before
+    }
+
+    fun stopAutomaticRefresh() {
+        val (ticket,before)=automatic ?: return
+        automatic=null
+        if(refreshing!=ticket || generation!=ticket) return
+        generation++
+        refreshing=null
+        request?.cancel()
+        observer?.cancel()
+        otherObserver?.cancel()
+        mutable.update { it.copy(link=before.link,stale=true,issue=before.issue) }
     }
 
     fun retry() {

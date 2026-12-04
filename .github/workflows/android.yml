@@ -20,6 +20,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - name: Install Android platform
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"'
       - run: ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
@@ -62,5 +63,16 @@ jobs:
           name: pulse-cloud-debug
           path: android/pulse-cloud-debug.apk
           if-no-files-found: error
+      - name: Verify profile, storage and launcher on Android API 35
+        if: github.event_name == 'pull_request'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: |
+            cd android
+            ./gradlew connectedDebugAndroidTest
       - if: always()
         run: docker compose -f infrastructure/compose.yaml --profile incidents down

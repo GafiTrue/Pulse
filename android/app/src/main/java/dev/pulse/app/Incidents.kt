@@ -110,6 +110,7 @@ internal class IncidentViewModel(private val repository:IncidentRepository):View
     private val mutable=MutableStateFlow(IncidentState())
     val state=mutable.asStateFlow()
     private var load:Job?=null
+    private var automaticLoad:Job?=null
     private var freshness:Job?=null
     init {
         viewModelScope.launch {
@@ -129,6 +130,19 @@ internal class IncidentViewModel(private val repository:IncidentRepository):View
         load?.cancel()
         load=null
         refresh()
+    }
+    fun autoRefresh() {
+        if(load?.isActive==true) return
+        refresh()
+        automaticLoad=load
+    }
+    fun stopAutomaticRefresh() {
+        val current=automaticLoad
+        automaticLoad=null
+        if(current==null || current!=load || !current.isActive) return
+        current.cancel()
+        load=null
+        mutable.update { it.copy(loading=false,stale=true) }
     }
     fun refresh() {
         if(load?.isActive==true) return

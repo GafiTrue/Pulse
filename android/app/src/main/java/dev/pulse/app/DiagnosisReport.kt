@@ -12,7 +12,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
+import java.util.Base64
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,12 +30,15 @@ import java.io.File
 import java.io.OutputStream
 import java.time.Instant
 
+private const val REPORT_LOGO_SVG="""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 42"><rect width="72" height="42" rx="10" fill="#202039"/><path d="M9 22H20L26 32L35 10L44 30L51 18L58 22H63" fill="none" stroke="#A78BFA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
+
 internal data class ReportSource(val incident:IncidentRow?,val diagnosis:DiagnosisDto)
 
 internal fun diagnosisReport(source:ReportSource,generated:Instant,labels:(Int)->String):String {
     val (event,result)=source
     fun clean(value:String)=value.replace("\r"," ").replace("\n"," ")
     return buildString {
+        appendLine("![Pulse](data:image/svg+xml;base64,"+Base64.getEncoder().encodeToString(REPORT_LOGO_SVG.toByteArray())+")")
         appendLine("# Pulse · "+labels(R.string.diagnosis_title))
         appendLine(labels(R.string.ux_report_generated)+": "+generated)
         appendLine(labels(R.string.ux_last_analysis)+": "+result.generated)
@@ -108,7 +111,7 @@ internal fun writeReport(target:OutputStream,body:String,format:ReportFormat) {
         return
     }
     val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=11f;color=Color.rgb(32,36,50) }
-    val text=body.lines().filterNot {it=="```"}.joinToString("\n") { it.trimStart('#').trimStart() }
+    val text=body.lines().filterNot {it=="```" || it.startsWith("![Pulse]")}.joinToString("\n") { it.trimStart('#').trimStart() }
     val layout=StaticLayout.Builder.obtain(text,0,text.length,503,paint)
         .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(3f,1f).build()
     val pdf=PdfDocument()
@@ -179,7 +182,8 @@ private fun logo(canvas:Canvas) {
             Text(stringResource(R.string.ux_report_warning),color=Muted)
             Choice(stringResource(R.string.ux_report_format),format,ReportFormat.entries,
                 {if(it==ReportFormat.Pdf) "PDF" else "Markdown"}) {format=it}
-            Text(report,style=MaterialTheme.typography.bodySmall)
+            Wave()
+            Text(report.lineSequence().filterNot { it.startsWith("![Pulse]") }.joinToString("\n"),style=MaterialTheme.typography.bodySmall)
             if(failed) Text(stringResource(R.string.ux_report_error),color=Red)
             if(saved) Text(stringResource(R.string.ux_report_saved),color=Green)
         }},confirmButton={TextButton({

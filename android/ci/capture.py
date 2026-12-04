@@ -81,6 +81,17 @@ def last_room_sample(window):
                 ORDER BY m.stamp DESC LIMIT 1""",(window,)).fetchone()
 
 
+def local_profile():
+    names=adb("shell","run-as",APP,"ls","databases").decode().split()
+    name=next(n for n in names if n.startswith("preferences-") and n.endswith(".db"))
+    with tempfile.TemporaryDirectory() as tmp:
+        for file in (name,name+"-wal"):
+            if file in names:
+                (Path(tmp)/file).write_bytes(adb("exec-out","run-as",APP,"cat","databases/"+file))
+        with sqlite3.connect(Path(tmp)/name) as db:
+            return json.loads(db.execute("SELECT body FROM ProfileRow WHERE id=1").fetchone()[0])
+
+
 def time_label(ms):
     return datetime.fromtimestamp(ms/1000,timezone.utc).strftime("%I:%M:%S %p").lstrip("0")
 
@@ -152,11 +163,17 @@ theme("Light")
 incident_capture("ux-dashboard-light")
 theme("Dark")
 incident_capture("ux-dashboard-dark")
+baseline_profile = local_profile()
 tap("Customize Dashboard")
 incident_capture("ux-dashboard-customization")
 tap("Edit widget",attribute="content-desc")
 incident_capture("ux-widget-settings")
 tap("Cancel")
+tap("Add widget: Add widget ▾")
+tap("RAM",last=True)
+tap("Cancel")
+assert local_profile()==baseline_profile
+tap("Customize Dashboard")
 tap("Add widget: Add widget ▾")
 tap("RAM",last=True)
 tap("Save")
@@ -167,6 +184,10 @@ wait(lambda t: label(t,"Online") is not None and label(t,"Metrics for demo-node"
 tap("Customize Dashboard")
 incident_capture("ux-dashboard-reopened")
 tap("Cancel")
+saved_profile=local_profile()
+prior_count=len(baseline_profile["widgets"]) if "widgets" in baseline_profile else 8
+assert len(saved_profile["widgets"])==prior_count+1
+assert len({widget["id"] for widget in saved_profile["widgets"]})==len(saved_profile["widgets"])
 # The range ends on a 30-second UTC grid. Wait for the exporter rate calculation.
 for _ in range(10):
     tree = ui()
@@ -184,6 +205,7 @@ tap("Add to favorites",attribute="content-desc")
 tap("Favorites")
 wait(lambda t: label(t,"demo-node") is not None)
 incident_capture("ux-favorites")
+assert local_profile()["servers"]["demo-node"]["favorite"]
 tap("Favorites")
 tap("Groups")
 tap("Name")
@@ -191,6 +213,7 @@ adb("shell","input","text","Monitoring")
 adb("shell","input","keyevent","4")
 tap("Save")
 incident_capture("ux-groups")
+assert any(group["title"]=="Monitoring" for group in local_profile()["groups"])
 tap("Cancel")
 tap("demo-node")
 chart("CPU")
@@ -332,3 +355,6 @@ except RuntimeError:
     print("Launcher app list did not expose the Pulse label to UIAutomator")
 else:
     incident_capture("ux-launcher")
+adb("shell","am","start","-W","-a","android.settings.APPLICATION_DETAILS_SETTINGS","-d","package:"+APP)
+wait(lambda t: label(t,"Pulse") is not None,timeout=20)
+incident_capture("ux-launcher-system-details")

@@ -19,11 +19,13 @@ class PulseViewModelTest {
         var readError=false
         var networkError=false
         var reject=false
+        var refreshes=0
         override fun observe(window:String):Flow<Snapshot> = flow {
             if(readError) throw IllegalStateException("read failed")
             emitAll(if(window=="15m") short else long)
         }
         override suspend fun refresh(window:String):Long {
+            refreshes++
             delay(10)
             if(networkError) throw IOException()
             return if(window=="15m") 3 else 4
@@ -79,6 +81,29 @@ class PulseViewModelTest {
             assertEquals(Registration.Error(R.string.invalid_target),vm.state.value.registration)
         } finally { vm.viewModelScope.cancel(); runCurrent(); Dispatchers.resetMain() }
     }
+    @Test fun automaticRefreshCoalescesAndStopsOnBackground()=runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        lateinit var vm:PulseViewModel
+        try {
+            val repo=Repo()
+            var connected=true
+            vm=PulseViewModel(repo,{connected})
+            advanceTimeBy(20);runCurrent()
+            repo.short.value=repo.short.value.copy(updated=3)
+            runCurrent()
+            assertEquals(Link.Online,vm.state.value.link)
+            vm.autoRefresh();vm.autoRefresh()
+            runCurrent()
+            assertEquals(2,repo.refreshes)
+            vm.stopAutomaticRefresh()
+            advanceTimeBy(20);runCurrent()
+            assertEquals(3L,vm.state.value.snapshot.updated)
+            connected=false
+            vm.autoRefresh();runCurrent()
+            assertEquals(2,repo.refreshes)
+        } finally { vm.viewModelScope.cancel();runCurrent();Dispatchers.resetMain() }
+    }
+
     @Test fun interruptedRegistrationCanRetryAndSuccessRequiresConfirmation()=runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         lateinit var vm:PulseViewModel
