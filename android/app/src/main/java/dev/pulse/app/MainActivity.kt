@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
             val profile by ux.profile.collectAsStateWithLifecycle()
+            val profileError by ux.error.collectAsStateWithLifecycle()
             val needsOther=profile.widgets.any { it.metric()!=null && it.period.hour(state.hour)!=state.hour }
             LaunchedEffect(needsOther) { model.secondaryWindow(needsOther) }
             LaunchedEffect(profile.hour) { model.window(profile.hour) }
@@ -182,7 +183,7 @@ class MainActivity : ComponentActivity() {
                     model::register,model::dismissRegistration,incidentState,incidents::refresh,incidents::acknowledge,
                     {credentialsDialog=true},hasToken,diagnosisState,diagnosis::select,diagnosis::analyze,{diagnosisDialog=true},profile,ux::save,savedDiagnoses,diagnosis::previous,::applyLanguage,{
                         startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/GafiTrue/Pulse")))
-                    })
+                    },profileError)
                 if(diagnosisDialog) CredentialDialog(hasDiagnosisToken,{diagnosisDialog=false},R.string.diagnosis_access) { value, completed ->
                     lifecycleScope.launch {
                         val saved=withContext(Dispatchers.IO) { runCatching { diagnosisCredentials.save(value) }.isSuccess }
@@ -212,7 +213,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                  window:(Boolean)->Unit,retry:()->Unit, search:(String)->Unit, filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit, incidentState:IncidentState=IncidentState(), refreshIncidents:()->Unit={}, acknowledge:(String,String?)->Unit={_,_->}, authSettings:(()->Unit)?=null, savedCredential:Boolean=false, diagnosisState:DiagnosisState=DiagnosisState(), selectDiagnosis:(String)->Unit={}, runDiagnosis:()->Unit={}, diagnosisSettings:()->Unit={},profile:UxProfile=UxProfile(),
                                  saveProfile:((UxProfile)->UxProfile,(Boolean)->Unit)->Unit={_,_->},
                                  savedDiagnoses:Map<String,DiagnosisDto> = emptyMap(),previousDiagnosis:()->Unit={},
-                                 language:(Language)->Unit={},repositoryLink:()->Unit={}) {
+                                 language:(Language)->Unit={},repositoryLink:()->Unit={},profileError:Boolean=false) {
     val nav=rememberNavController()
     var customize by remember { mutableStateOf(false) }
     var favoriteOnly by remember { mutableStateOf(false) }
@@ -246,13 +247,14 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                     Icon(Icons.Outlined.Key,stringResource(R.string.api_signin),tint=Accent)
                 }
                 Row(Modifier.background(MaterialTheme.colorScheme.surface,CircleShape)) {
-                    listOf(false,true).forEach { choice -> IconToggleButton(checked=dark==choice,onCheckedChange={theme(choice)},modifier=Modifier.size(48.dp)) {
+                    listOf(false,true).forEach { choice -> IconToggleButton(checked=dark==choice,onCheckedChange={theme(choice)},modifier=Modifier.size(TouchTarget)) {
                         Icon(if(choice) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,stringResource(if(choice) R.string.dark else R.string.light),
                             Modifier.background(if(choice==dark) Violet.copy(alpha=.22f) else Color.Transparent,CircleShape).padding(5.dp),tint=if(choice==dark) Accent else Muted)
                     } }
                 }
             }
             HorizontalDivider(color=Edge)
+            if(profileError) Text(stringResource(R.string.ux_error_save),color=Red)
             val pull = rememberPullRefreshState(
                 refreshing=refreshing,
                 onRefresh={
@@ -275,9 +277,11 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                 SyncStatus(state)
                                 if(dash) {
                                     TextButton({customize=true}) { Text(stringResource(R.string.ux_customize)) }
-                                    if(state.nodes.isEmpty()) Panel {
-                                        if(state.link==Link.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                        Text(stringResource(if(state.link==Link.Online) R.string.empty else state.link.label),color=Muted)
+                                    if(state.nodes.isEmpty()) {
+                                        if(state.link==Link.Loading) LoadingPanel()
+                                        else Panel {
+                                            Text(stringResource(if(state.link==Link.Online) R.string.empty else state.link.label),color=Muted)
+                                        }
                                     }
                                     PersonalizedDashboard(profile,state,incidentState,savedDiagnoses.values.maxByOrNull { java.time.Instant.parse(it.generated) },
                                         { open(Screen.Servers) },{ open(Screen.Incidents) },{ open(Screen.AI) },
@@ -302,7 +306,8 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                         if(row!=null) {
                             LaunchedEffect(row.id) { selectDiagnosis(row.id) }
                             IncidentDetails(row,incidentState,
-                                {nav.navigate("detail/"+row.server)},savedCredential, {selectDiagnosis(row.id);open(Screen.AI)}) {acknowledge(row.id,it)}
+                                {nav.navigate("detail/"+row.server)},savedCredential, {selectDiagnosis(row.id);open(Screen.AI)},
+                                {nav.navigate("chart/${row.server}/CPU")}) {acknowledge(row.id,it)}
                             val saved=savedDiagnoses[row.id]
                             IncidentTimeline(row,saved) { if(saved!=null) report=ReportSource(row,saved) }
                         } else IncidentStatus(incidentState)
@@ -351,7 +356,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                 Row(Modifier.selectableGroup()) { Screen.entries.forEachIndexed { i,screen ->
                     val selected=route==screen.name || (incidentRoute && screen==Screen.Incidents) || (route.startsWith("detail/") && screen==Screen.Servers)
                     val tint by animateColorAsState(if(selected) Accent else Muted,label="tab")
-                    Column(Modifier.weight(1f).selectable(selected=selected,role=Role.Tab,onClick={open(screen)}).heightIn(min=48.dp),
+                    Column(Modifier.weight(1f).selectable(selected=selected,role=Role.Tab,onClick={open(screen)}).heightIn(min=TouchTarget),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                         Icon(icons[i],null,Modifier.size(21.dp),tint=tint)
                         Text(stringResource(screen.label),style=MaterialTheme.typography.labelSmall,color=tint)

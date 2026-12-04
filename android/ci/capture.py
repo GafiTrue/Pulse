@@ -92,6 +92,19 @@ def local_profile():
             return json.loads(db.execute("SELECT body FROM ProfileRow WHERE id=1").fetchone()[0])
 
 
+def wait_profile(predicate, timeout=8):
+    deadline=time.monotonic()+timeout
+    while time.monotonic()<deadline:
+        try:
+            profile=local_profile()
+            if predicate(profile):
+                return profile
+        except (sqlite3.Error,StopIteration,TypeError):
+            pass
+        time.sleep(.2)
+    raise RuntimeError("Personalization was not committed to Room")
+
+
 def time_label(ms):
     return datetime.fromtimestamp(ms/1000,timezone.utc).strftime("%I:%M:%S %p").lstrip("0")
 
@@ -205,7 +218,7 @@ tap("Add to favorites",attribute="content-desc")
 tap("Favorites")
 wait(lambda t: label(t,"demo-node") is not None)
 incident_capture("ux-favorites")
-assert local_profile()["servers"]["demo-node"]["favorite"]
+wait_profile(lambda profile: profile.get("servers",{}).get("demo-node",{}).get("favorite"))
 tap("Favorites")
 tap("Groups")
 tap("Name")
@@ -213,7 +226,7 @@ adb("shell","input","text","Monitoring")
 adb("shell","input","keyevent","4")
 tap("Save")
 incident_capture("ux-groups")
-assert any(group["title"]=="Monitoring" for group in local_profile()["groups"])
+wait_profile(lambda profile: any(group["title"]=="Monitoring" for group in profile.get("groups",[])))
 tap("Cancel")
 tap("demo-node")
 chart("CPU")
@@ -257,12 +270,14 @@ tap("Access token")
 adb("shell","input","text",os.environ["PULSE_ACK_TOKEN"])
 adb("shell","input","keyevent","4")
 tap("Save")
+scroll_to("Analyze with AI")
 tap("Analyze with AI")
 tap("Diagnosis access")
 tap("Access token")
 adb("shell","input","text",os.environ["PULSE_DIAGNOSTIC_TOKEN"])
 adb("shell","input","keyevent","4")
 tap("Save")
+scroll_to("Analyze with AI")
 tap("Analyze with AI")
 wait(lambda t: label(t,"Demo result · fixture") is not None)
 tap("Incidents")
@@ -314,6 +329,7 @@ wait(lambda t: label(t,summary) is not None)
 incident_capture("p07-resolved")
 print("Real TargetDown, UI acknowledgement, offline feed, preserved occurrence resolved: PASS")
 tap(summary)
+scroll_to("Analyze with AI")
 tap("Analyze with AI")
 wait(lambda t: label(t,"Analyze again") is not None)
 tap("Analyze again")

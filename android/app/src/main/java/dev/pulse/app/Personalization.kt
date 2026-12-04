@@ -107,7 +107,9 @@ internal abstract class ProfileDatabase:RoomDatabase() { abstract fun dao():Prof
 internal class PersonalizationViewModel(private val dao:ProfileDao,private val defaults:UxProfile):ViewModel() {
     private val failed=MutableStateFlow(false)
     val error=failed.asStateFlow()
-    val profile=dao.observe().map { row -> row?.body?.let { json.decodeFromString<UxProfile>(it) } ?: defaults }
+    val profile=dao.observe().map { row -> row?.body?.let { data ->
+        json.decodeFromString<UxProfile>(data).also { require(it.version==1) }
+    } ?: defaults }
         .catch { failed.value=true }.stateIn(viewModelScope,SharingStarted.Eagerly,defaults)
     fun save(change:(UxProfile)->UxProfile,complete:(Boolean)->Unit={}) {
         viewModelScope.launch {

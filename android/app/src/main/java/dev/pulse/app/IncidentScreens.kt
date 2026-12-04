@@ -105,7 +105,7 @@ import java.util.Date
     return stringResource(R.string.inc_duration,seconds/3600,seconds/60%60,seconds%60)
 }
 
-@Composable internal fun IncidentDetails(row:IncidentRow,state:IncidentState,server:()->Unit,savedCredential:Boolean,diagnose:()->Unit,ack:(String?)->Unit) {
+@Composable internal fun IncidentDetails(row:IncidentRow,state:IncidentState,server:()->Unit,savedCredential:Boolean,diagnose:()->Unit,metrics:()->Unit={},ack:(String?)->Unit) {
     var dialog by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf("") }
     val clock=DateFormat.getDateTimeInstance()
@@ -122,7 +122,10 @@ import java.util.Date
         row.acknowledgedAt?.let { Text(stringResource(R.string.inc_ack_time,clock.format(Date(it)))) }
         if(state.ackId==row.id && state.ackError) Text(stringResource(R.string.inc_ack_error),color=MaterialTheme.colorScheme.error)
         if(state.ackId==row.id && state.ackSuccess) Text(stringResource(R.string.inc_acknowledged),color=Accent)
-        TextButton(onClick=server) { Text(stringResource(R.string.inc_metrics,row.server)) }
+        Row {
+            TextButton(onClick=server) { Text(stringResource(R.string.ux_view_server)) }
+            TextButton(onClick=metrics) { Text(stringResource(R.string.ux_view_metrics)) }
+        }
         if(row.acknowledgedAt==null && !(state.ackId==row.id && state.ackSuccess)) {
             TextButton(onClick={if(savedCredential) ack(null) else dialog=true},enabled=!pending && !state.error) {
                 Text(stringResource(if(pending) R.string.inc_pending else R.string.inc_ack))

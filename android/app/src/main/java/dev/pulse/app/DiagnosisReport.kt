@@ -112,7 +112,7 @@ internal fun writeReport(target:OutputStream,body:String,format:ReportFormat) {
     }
     val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=11f;color=Color.rgb(32,36,50) }
     val text=body.lines().filterNot {it=="```" || it.startsWith("![Pulse]")}.joinToString("\n") { it.trimStart('#').trimStart() }
-    val layout=StaticLayout.Builder.obtain(text,0,text.length,503,paint)
+    val layout=StaticLayout.Builder.obtain(text,0,text.length,paint,503)
         .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(3f,1f).build()
     val pdf=PdfDocument()
     try {

@@ -241,4 +241,6 @@
     <string name="ux_build">Version %1$s · %2$s</string>
     <string name="ux_about_architecture">Android · FastAPI · Prometheus · Alertmanager</string>
     <string name="ux_about_ai">AI provides hypotheses that require human verification.</string>
+    <string name="ux_view_server">View server</string>
+    <string name="ux_view_metrics">View metrics</string>
 </resources>

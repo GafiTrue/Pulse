@@ -1,6 +1,7 @@
 package dev.pulse.app
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -21,6 +22,8 @@ internal val Red @Composable get() = if(LocalDark.current) Color(0xFFFF525D) els
 internal val Warning @Composable get() = if(LocalDark.current) Color(0xFFFBBF24) else Color(0xFFB45309)
 internal val Gap = 10.dp
 internal val CardShape = RoundedCornerShape(14.dp)
+internal val CardPadding = 12.dp
+internal val TouchTarget = 48.dp
 internal val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
 internal val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 internal val Accent @Composable get() = MaterialTheme.colorScheme.primary
@@ -44,7 +47,24 @@ internal val Title @Composable get() = MaterialTheme.typography.titleMedium.copy
     Column(modifier.fillMaxWidth().clip(CardShape).background(Brush.linearGradient(listOf(
         tint.copy(alpha=if(tint == Color.Transparent) 0f else .12f).compositeOver(surface), surface)))
         .border(1.dp, if(tint == Color.Transparent) Edge else tint.copy(alpha=.42f), CardShape)
-        .padding(12.dp), content=content)
+        .padding(CardPadding), content=content)
+}
+
+@Composable internal fun LoadingPanel() {
+    val transition=androidx.compose.animation.core.rememberInfiniteTransition(label="loading")
+    val alpha by transition.animateFloat(
+        initialValue=.35f,targetValue=.75f,
+        animationSpec=androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(750),androidx.compose.animation.core.RepeatMode.Reverse),
+        label="skeleton")
+    Panel {
+        Text(androidx.compose.ui.res.stringResource(R.string.loading),color=Muted)
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            listOf(.55f,.85f).forEach { fraction ->
+                Box(Modifier.fillMaxWidth(fraction).height(10.dp).background(Edge.copy(alpha=alpha),CardShape))
+            }
+        }
+    }
 }
 
 @Composable internal fun Wave() {
