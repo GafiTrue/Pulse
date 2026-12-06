@@ -265,4 +265,6 @@
     <string name="dashboard_ai_insights">AI Insights</string>
     <string name="dashboard_layout">Layout</string>
     <string name="ux_preview">Preview</string>
+    <string name="identity_about">About</string>
+    <string name="identity_last_known">Last known infrastructure state</string>
 </resources>

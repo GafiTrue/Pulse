@@ -163,6 +163,7 @@ import java.util.Date
                         {it ?: server}) {edit=edit.copy(server=it)}
                     val styles=WidgetStyle.options(edit.metric()).associateWith { stringResource(it.title) }
                     Text(stringResource(R.string.ux_visualization),style=MaterialTheme.typography.titleSmall)
+                    WidgetFormatPreview(edit.style)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         styles.forEach { (style, label) ->
                             FilterChip(edit.style==style,{edit=edit.copy(style=style)},{Text(label)},leadingIcon={
@@ -181,6 +182,34 @@ import java.util.Date
             }
         },confirmButton={TextButton({save(edit)}) {Text(stringResource(R.string.ux_save))}},
         dismissButton={TextButton(close) {Text(stringResource(R.string.cancel))}})
+}
+
+@Composable private fun WidgetFormatPreview(style:WidgetStyle) {
+    val color=Accent
+    val grid=Edge
+    Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+        val baseline=size.height*.72f
+        when(style) {
+            WidgetStyle.Gauge,WidgetStyle.Timeline -> {
+                drawLine(grid,Offset(0f,baseline),Offset(size.width,baseline),5.dp.toPx())
+                drawLine(color,Offset(0f,baseline),Offset(size.width*.62f,baseline),5.dp.toPx())
+            }
+            WidgetStyle.Series,WidgetStyle.Sparkline,WidgetStyle.Network -> {
+                val path=Path().apply {
+                    moveTo(0f,baseline)
+                    lineTo(size.width*.25f,size.height*.45f)
+                    lineTo(size.width*.5f,size.height*.6f)
+                    lineTo(size.width*.75f,size.height*.22f)
+                    lineTo(size.width,size.height*.32f)
+                }
+                drawPath(path,color,style=Stroke(2.dp.toPx()))
+            }
+            else -> {
+                drawLine(color,Offset(0f,size.height*.35f),Offset(size.width*.36f,size.height*.35f),6.dp.toPx())
+                drawLine(grid,Offset(0f,baseline),Offset(size.width*.24f,baseline),3.dp.toPx())
+            }
+        }
+    }
 }
 
 @Composable internal fun PersonalizedDashboard(profile:UxProfile,state:PulseState,incidents:IncidentState,diagnosis:Map.Entry<String,DiagnosisDto>?,
@@ -273,9 +302,8 @@ import java.util.Date
     val configuration=androidx.compose.ui.platform.LocalConfiguration.current
     val unit=Units(metric,analysis.maximum ?: 1.0,configuration.locales[0],fractionDigits=1)
     val color=when(metric) {
-        Metric.DISK -> if (current!=null && current>=90) Red else if (current!=null && current>=75) Warning else Accent
-        Metric.AVAILABILITY -> Green
-        else -> Accent
+        Metric.DISK -> if (current!=null && current>=90) Red else if (current!=null && current>=75) Warning else MetricAccent(metric)
+        else -> MetricAccent(metric)
     }
     val source=node?.name ?: widget.server
     if(widget.style==WidgetStyle.Series) {
@@ -286,6 +314,15 @@ import java.util.Date
     }
     val body: @Composable ColumnScope.() -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(when(metric) {
+                Metric.CPU -> Icons.Outlined.Memory
+                Metric.RAM -> Icons.Outlined.DeveloperBoard
+                Metric.DISK -> Icons.Outlined.Storage
+                Metric.NETWORK -> Icons.Outlined.SwapVert
+                Metric.UPTIME -> Icons.Outlined.Schedule
+                Metric.AVAILABILITY -> Icons.Outlined.Timeline
+            },null,Modifier.size(17.dp),tint=color)
+            Spacer(Modifier.width(5.dp))
             Text(stringResource(metric.title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             if (node != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(15.dp), tint = Muted)
         }

@@ -265,4 +265,6 @@
     <string name="dashboard_ai_insights">Выводы ИИ</string>
     <string name="dashboard_layout">Макет</string>
     <string name="ux_preview">Предпросмотр</string>
+    <string name="identity_about">О приложении</string>
+    <string name="identity_last_known">Последнее известное состояние инфраструктуры</string>
 </resources>

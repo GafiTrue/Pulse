@@ -91,9 +91,11 @@ import java.util.Date
     val visible=state.rows.filteredIncidents(status,severity,target,query)
     if(state.synced && visible.isEmpty()) Text(stringResource(R.string.inc_empty),color=Muted)
     visible.forEach { row ->
-        Panel(Modifier.clickable { open(row.id) },if(row.severity=="critical") Red else Violet) {
+        Section(Modifier.clickable { open(row.id) }.heightIn(min=48.dp)) {
+            Text(row.severityLabel()+" · "+row.statusLabel(),style=MaterialTheme.typography.labelMedium,
+                color=if(row.severity=="critical") Red else if(row.severity=="warning") Warning else Muted)
             Text(row.summary.ifBlank { row.alert },style=Title)
-            Text(row.server+" · "+row.severityLabel()+" · "+row.statusLabel(),color=Muted)
+            Text(row.server,color=Muted,style=TechnicalLabel)
             Text(DateFormat.getDateTimeInstance().format(Date(row.start))+" · "+duration(row),color=Muted)
             if(row.acknowledgedAt!=null) Text(stringResource(R.string.inc_acknowledged),color=Accent)
         }
@@ -111,11 +113,16 @@ import java.util.Date
     val clock=DateFormat.getDateTimeInstance()
     val pending=state.ackId==row.id && state.ackPending
     IncidentStatus(state)
-    Panel(tint=if(row.severity=="critical") Red else Violet) {
-        Text(row.alert,style=Title)
-        Text(row.summary)
-        if(row.description.isNotBlank()) Text(row.description,color=Muted)
-        Text(row.severityLabel()+" · "+row.statusLabel(),color=Accent)
+    Section {
+        Text(row.severityLabel()+" · "+row.statusLabel(),color=if(row.severity=="critical") Red else Accent)
+        Text(row.alert,style=DashboardHeading)
+        Text(row.server,style=TechnicalLabel,color=Muted)
+        if(row.summary!=row.alert) Text(row.summary)
+        if(row.description.isNotBlank()) {
+            var expanded by remember(row.id) { mutableStateOf(false) }
+            TextButton({expanded=!expanded}) { Text(stringResource(R.string.ux_technical)) }
+            if(expanded) Text(row.description,color=Muted)
+        }
         Text(stringResource(R.string.inc_started,clock.format(Date(row.start))))
         row.end?.let { Text(stringResource(R.string.inc_ended,clock.format(Date(it)))) }
         Text(duration(row),color=Muted)

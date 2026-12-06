@@ -40,7 +40,7 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
     val current=incidents.firstOrNull { it.id==state.id }
     val clock=DateFormat.getDateTimeInstance()
     var confirm by remember { mutableStateOf(false) }
-    Text(stringResource(R.string.diagnosis_title),style=Title)
+    Text(stringResource(R.string.diagnosis_title),style=DashboardHeading)
 
     val pick=stringResource(R.string.diagnosis_select)
     Choice(pick,state.id,listOf<String?>(null)+(incidents.take(100).map {it.id}+saved.keys).distinct(),{id->
@@ -53,9 +53,19 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
         Text(stringResource(R.string.diagnosis_pick),color=Muted)
         return
     }
-    current?.let { incident -> Panel {
+    state.result?.let { result ->
+        Panel {
+            Text(stringResource(R.string.ux_ai_summary),style=Title)
+            Text(result.summary,style=MaterialTheme.typography.bodyLarge)
+            Text(stringResource(if(result.mode=="fixture") R.string.diagnosis_fixture else R.string.diagnosis_live),style=MaterialTheme.typography.labelMedium,color=Accent)
+            if(result.mode=="live") Text(result.providerName() ?: stringResource(R.string.ux_provider_unknown),color=Muted)
+            Text(clock.format(Date(Instant.parse(result.generated).toEpochMilli())),color=Muted,style=MaterialTheme.typography.bodySmall)
+        }
+    }
+    current?.let { incident -> Section {
         Text(incident.alert,style=Title)
-        Text(incident.server,color=Muted)
+        Text(incident.server,color=Muted,style=TechnicalLabel)
+        Text(stringResource(if(incident.status=="active") R.string.inc_active else R.string.inc_resolved),color=Muted)
         Text(clock.format(Date(incident.start)),color=Muted)
     } }
     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -82,24 +92,21 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
         Text(stringResource(explanation)+(if(state.issue.isEmpty()) "" else " · "+state.issue),color=Muted)
     }
     val result=state.result ?: return
-    Panel(tint=Lilac) {
-        Text(stringResource(if(result.mode=="fixture") R.string.diagnosis_fixture else R.string.diagnosis_live),style=Title)
-        if(result.mode=="live") Text(result.providerName() ?: stringResource(R.string.ux_provider_unknown),color=Muted)
-        Text(clock.format(Date(Instant.parse(result.generated).toEpochMilli())),color=Muted)
-    }
-    Panel {
-        Text(stringResource(R.string.ux_ai_summary),style=Title)
-        Text(result.summary)
-    }
     Text(stringResource(R.string.diagnosis_hypotheses),style=Title)
-    result.hypotheses.forEach { hypothesis -> Panel {
+    result.hypotheses.forEach { hypothesis -> Section {
         Text(hypothesis.summary,style=Title)
         val level=when(hypothesis.uncertainty) {
             "low" -> R.string.diagnosis_low;"medium" -> R.string.diagnosis_medium;else -> R.string.diagnosis_high
         }
         Text(stringResource(R.string.diagnosis_uncertainty,stringResource(level)),color=Muted)
-        Text(hypothesis.evidence.joinToString(),style=MaterialTheme.typography.labelSmall,color=Muted)
+        var evidenceIds by remember(hypothesis) { mutableStateOf(false) }
+        TextButton({evidenceIds=!evidenceIds}) { Text(stringResource(R.string.ux_evidence)) }
+        if(evidenceIds) Text(hypothesis.evidence.joinToString(),style=TechnicalLabel,color=Muted)
     } }
+    Section {
+        Text(stringResource(R.string.diagnosis_checks),style=Title)
+        result.checks.forEach { check -> Text(check,style=MaterialTheme.typography.bodyMedium) }
+    }
     Text(stringResource(R.string.ux_evidence),style=Title)
     result.evidence().forEach { EvidenceCard(it) }
     Panel {
@@ -119,17 +126,17 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
             }
         }
     }
-    Text(stringResource(R.string.diagnosis_checks),style=Title)
-    result.checks.forEach { check -> Panel {Text(check)} }
-    if(result.commands.isNotEmpty()) Panel {
+    var technical by remember(result) { mutableStateOf(false) }
+    TextButton({technical=!technical}) { Text(stringResource(R.string.ux_technical)) }
+    if(technical && result.commands.isNotEmpty()) Section {
         Text(stringResource(R.string.diagnosis_commands),style=Title)
         result.commands.forEach { command ->
-            Text(command,fontFamily=FontFamily.Monospace)
+            Text(command,style=TechnicalLabel)
             TextButton({clipboard.setText(AnnotatedString(command))}) {Text(stringResource(R.string.ux_copy_command))}
         }
         TextButton({clipboard.setText(AnnotatedString(result.commands.joinToString("\n")))}) {Text(stringResource(R.string.ux_copy_all))}
     }
-    Panel {
+    if(technical) Section {
         Text(stringResource(R.string.diagnosis_limits),style=Title)
         result.limitations.filterNot { it.endsWith("Missing metrics: none") }.forEach {Text(it,color=Muted)}
     }
@@ -158,7 +165,7 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
         }
         TextButton({technical=!technical}) {Text(stringResource(R.string.ux_technical))}
         if(technical) {
-            Text(evidence.id,fontFamily=FontFamily.Monospace)
+            Text(evidence.id,style=TechnicalLabel)
             evidence.fields.keys.sorted().forEach { field ->
                 Text(field+": "+(evidence.value(field) ?: "—"),fontFamily=FontFamily.Monospace)
             }

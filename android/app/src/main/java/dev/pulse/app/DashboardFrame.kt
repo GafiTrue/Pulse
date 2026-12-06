@@ -83,7 +83,9 @@ internal fun infrastructureHealth(up: Int, down: Int, unknown: Int, active: Int?
             Text(stringResource(title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = Muted)
         }
-        Text(stringResource(health.label), color = color, style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(health.label), color = color, style = MaterialTheme.typography.titleMedium)
+        if (health==InfrastructureHealth.Stale)
+            Text(stringResource(R.string.identity_last_known),style=MaterialTheme.typography.bodySmall,color=Muted)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (known) "$up / ${nodes.size}" else "—", style = MetricNumber.copy(fontSize = 42.sp, lineHeight = 50.sp))
             Text(stringResource(R.string.dashboard_available_servers), color = Muted, style = MaterialTheme.typography.bodySmall)

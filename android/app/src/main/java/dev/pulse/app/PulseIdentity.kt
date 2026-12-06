@@ -64,13 +64,25 @@ private val PulseType = Typography(
     val colors = if (dark) darkColorScheme(
         background = PrecisionDarkBackground, surface = Color(0xFF191D24), surfaceVariant = Color(0xFF222731),
         onBackground = PrecisionLightBackground, onSurface = PrecisionLightBackground, onSurfaceVariant = Color(0xFF9BA4B2),
-        primary = DarkAccent, onPrimary = Color(0xFF121A39), secondary = DarkAccent, outline = Color(0xFF2A303A),
+        primary = DarkAccent, onPrimary = Color(0xFF121A39), secondary = DarkAccent, secondaryContainer = Color(0xFF293350), onSecondaryContainer = PrecisionLightBackground, outline = Color(0xFF2A303A),
     ) else lightColorScheme(
         background = PrecisionLightBackground, surface = Color.White, surfaceVariant = Color(0xFFEBEDF1),
         onBackground = Color(0xFF171A21), onSurface = Color(0xFF171A21), onSurfaceVariant = Color(0xFF626B78),
-        primary = LightAccent, onPrimary = Color.White, secondary = LightAccent, outline = Color(0xFFE2E5EA),
+        primary = LightAccent, onPrimary = Color.White, secondary = LightAccent, secondaryContainer = Color(0xFFE5EBFE), onSecondaryContainer = Color(0xFF1F347F), outline = Color(0xFFE2E5EA),
     )
     MaterialTheme(colorScheme = colors, typography = PulseType, content = content)
+}
+
+@Composable internal fun MetricAccent(metric:Metric):Color {
+    val dark=MaterialTheme.colorScheme.background==PrecisionDarkBackground
+    return when(metric) {
+        Metric.RAM -> if(dark) Color(0xFF71BDC7) else Color(0xFF157285)
+        Metric.DISK -> if(dark) Color(0xFF9AAFC4) else Color(0xFF506781)
+        Metric.NETWORK -> if(dark) Color(0xFF76C7B1) else Color(0xFF227665)
+        Metric.UPTIME -> Muted
+        Metric.AVAILABILITY -> Green
+        Metric.CPU -> Accent
+    }
 }
 
 @Composable internal fun PulseMark(modifier: Modifier = Modifier) {

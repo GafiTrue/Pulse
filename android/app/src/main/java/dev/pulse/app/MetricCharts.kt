@@ -25,6 +25,24 @@ import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
 
+@Composable internal fun MiniHistory(node:Node,metric:Metric,hour:Boolean) {
+    val analysis=remember(node.history,metric,hour) { MetricAnalysis(metric,node.history,hour) }
+    if(analysis.count<2) return
+    val color=MetricAccent(metric)
+    Canvas(Modifier.fillMaxWidth().height(25.dp)) {
+        for(segment in analysis.segments) {
+            val path=Path()
+            segment.forEachIndexed { index, point ->
+                val x=(analysis.fraction(point.time)*size.width).toFloat()
+                val y=(size.height*(1-point.value!!/analysis.ceiling)).toFloat()
+                if(index==0) path.moveTo(x,y) else path.lineTo(x,y)
+                if(segment.size==1) drawCircle(color,2.dp.toPx(),Offset(x,y))
+            }
+            drawPath(path,color,style=Stroke(1.5.dp.toPx()))
+        }
+    }
+}
+
 @Composable internal fun MetricDetails(node:Node,hour:Boolean,window:(Boolean)->Unit,active:Metric,fullscreen:(()->Unit)?=null,select:(Metric)->Unit) {
 
     val analysis=remember(node.history,active,hour){MetricAnalysis(active,node.history,hour)}
@@ -40,7 +58,7 @@ import java.util.Date
                     val value=node.history.lastOrNull()?.let(metric.read)
                     val tint by animateFloatAsState(if(active==metric) 1f else 0f,label="metric")
                     Panel(Modifier.weight(1f).selectable(active==metric,role=Role.Tab,onClick={select(metric)}),
-                        if(active==metric) Violet else Color.Transparent) {
+                        if(active==metric) Accent else Color.Transparent) {
                         Text(stringResource(metric.title),style=MaterialTheme.typography.labelMedium,color=androidx.compose.ui.graphics.lerp(Muted,Accent,tint))
                         Text(Units(metric,value ?: 0.0,locale).format(value),style=MaterialTheme.typography.bodySmall,color=Muted)
                     }
@@ -67,7 +85,7 @@ import java.util.Date
 }
 
 @Composable internal fun MetricPlot(a:MetricAnalysis,hour:Boolean,window:(Boolean)->Unit,details:Boolean,
-    showWindow:Boolean=true,fullscreen:(()->Unit)?=null,expanded:Boolean=false,plotColor:Color=Violet,leadValue:String?=null) {
+    showWindow:Boolean=true,fullscreen:(()->Unit)?=null,expanded:Boolean=false,plotColor:Color=MetricAccent(a.metric),leadValue:String?=null) {
     val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val units=remember(a,locale){Units(a.metric,a.maximum ?: 0.0,locale)}
     val clock=DateFormat.getTimeInstance(DateFormat.MEDIUM)
@@ -77,8 +95,8 @@ import java.util.Date
     val configuration=androidx.compose.ui.platform.LocalConfiguration.current
     val compact=expanded && configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val height=when {
-        compact -> (configuration.screenHeightDp-200).coerceIn(94,230).dp
-        expanded -> 245.dp
+        compact -> (configuration.screenHeightDp-145).coerceIn(110,290).dp
+        expanded -> (configuration.screenHeightDp-270).coerceIn(245,560).dp
         details -> 126.dp
         else -> 94.dp
     }

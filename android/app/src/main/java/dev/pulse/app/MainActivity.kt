@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity() {
                     Surface(Modifier.fillMaxSize()) {
                         Box(contentAlignment=Alignment.Center) {
                             Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                                Wave()
+                                PulseMark()
                                 Text("Pulse",style=MaterialTheme.typography.titleLarge)
                                 if(sessionError) Text(stringResource(R.string.ux_session_error),color=Red)
                                 if(ready && !working) TextButton(onClick={credentialsDialog=true}) { Text(stringResource(R.string.api_signin)) }
@@ -419,10 +419,18 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                     val node=state.nodes.firstOrNull { it.name==back.arguments?.getString("id") }
                     Page {
                         TextButton(onClick={nav.popBackStack()}) { Text("‹ "+stringResource(R.string.servers)) }
-                        Text(node?.name ?: stringResource(R.string.unknown),style=Title)
+                        val metadata=node?.let { profile.servers[it.name] }
+                        Text(metadata?.alias?.takeIf { it.isNotBlank() } ?: node?.name ?: stringResource(R.string.unknown),style=DashboardHeading)
+                        profile.groups.firstOrNull { it.id==metadata?.group }?.let { Text(it.title,color=Muted) }
                         SyncStatus(state)
                         TextButton(onClick=retry) { Text(stringResource(R.string.refresh)) }
                         if(node!=null) {
+                            if (incidentState.synced) {
+                                val active=incidentState.rows.count { it.server==node.name && it.status=="active" }
+                                TextButton({open(Screen.Incidents)}) {
+                                    Text(stringResource(R.string.ux_server_incident_count,active))
+                                }
+                            }
                             MetricDetails(node,state.hour,window,metric,{nav.navigate("chart/${node.name}/${metric.name}/${state.hour}")}) { metric=it }
                         }
                     }

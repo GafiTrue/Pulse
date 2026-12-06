@@ -77,9 +77,9 @@ internal fun filterServers(nodes:List<Node>,profile:UxProfile,incidentState:Inci
     list.forEach { node ->
         val data=profile.servers[node.name] ?: ServerMetadata()
         val nodeGroup=profile.groups.firstOrNull { it.id==data.group }
-        Panel {
+        Section {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { open(node.name) }.padding(vertical=4.dp)) {
+                Column(Modifier.weight(1f).clickable { open(node.name) }.heightIn(min=48.dp).padding(vertical=4.dp)) {
                     Text(data.alias.ifBlank { node.name },style=Title)
                     if(data.alias.isNotBlank()) Text(node.name,color=Muted)
                     Text(stringResource(node.status.label),color=when(node.status) {
@@ -100,6 +100,7 @@ internal fun filterServers(nodes:List<Node>,profile:UxProfile,incidentState:Inci
                 }
             }
             if(profile.detailedServers) {
+                MiniHistory(node,Metric.CPU,state.hour)
                 val locale=LocalConfiguration.current.locales[0]
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     for(metric in listOf(Metric.CPU,Metric.RAM,Metric.DISK,Metric.UPTIME)) {
@@ -117,6 +118,7 @@ internal fun filterServers(nodes:List<Node>,profile:UxProfile,incidentState:Inci
                 }
                 if(state.stale) Text(stringResource(R.string.stale),color=Muted)
             }
+            if(!profile.detailedServers) SnapshotFreshness(state.snapshot.updated,state.stale,state.hour,compactTime=true)
             TextButton({server=node.name}) { Text(stringResource(R.string.ux_edit_server)) }
         }
     }
