@@ -172,7 +172,7 @@ import java.util.Date
                                 val fill=Path().apply { addPath(line);lineTo(x(run.last()),size.height);lineTo(x(first),size.height);close() }
                                 drawPath(fill,Brush.verticalGradient(listOf(plotColor.copy(alpha=if(plotColor==Violet) .36f else .15f),plotColor.copy(alpha=.02f))))
                             }
-                            drawPath(line,plotColor,style=Stroke((if(plotColor==Violet) 2 else 1.5).dp.toPx(),join=StrokeJoin.Round))
+                            drawPath(line,plotColor,style=Stroke((if(plotColor==Violet) 2f else 1.5f).dp.toPx(),join=StrokeJoin.Round))
                         }
                     }
                     picked?.let { drawLine(if(plotColor==Violet) Lilac else plotColor,Offset(x(it),0f),Offset(x(it),size.height),2.dp.toPx()) }
