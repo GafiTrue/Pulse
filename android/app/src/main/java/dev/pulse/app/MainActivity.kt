@@ -279,10 +279,13 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
     var favoriteOnly by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<ReportSource?>(null) }
     report?.let { ReportDialog(it) {report=null} }
-    if(customize) PrecisionTheme(dark) {
-        DashboardEditor(profile,state.nodes,{customize=false}) { widgets,preset,done ->
-            saveProfile({it.copy(widgets=widgets,preset=preset)},done)
+    if (customize) {
+        PrecisionTheme(dark) {
+            DashboardEditor(profile,state,incidentState,{customize=false}) { widgets,preset,done ->
+                saveProfile({it.copy(widgets=widgets,preset=preset)},done)
+            }
         }
+        return
     }
     val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route ?: Screen.initial.name
@@ -308,6 +311,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     PulseMark()
                     Text("Pulse", Modifier.weight(1f).padding(start = 7.dp), style = MaterialTheme.typography.titleLarge, color = Ink)
+                    if (dashboardRoute) DashboardActions({ retry(); refreshIncidents() }, { customize = true })
                     IconButton(onClick = { nav.navigate("settings") { launchSingleTop = true } }) {
                         Icon(Icons.Outlined.Settings, stringResource(R.string.ux_settings), Modifier.size(21.dp), tint = Ink)
                     }
@@ -331,9 +335,9 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                             Screen.Dashboard -> PrecisionTheme(dark) {
                                 CompositionLocalProvider(LocalContentColor provides Ink) {
                                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        DashboardTop({ retry(); refreshIncidents() }, { customize = true })
                                         DashboardCritical(incidentState) { open(Screen.Incidents) }
-                                        SyncStatus(state, compact = true)
+                                        if (profile.widgets.none { it.type == WidgetType.Overview || it.type == WidgetType.Servers })
+                                            SyncStatus(state, compact = true)
                                         if (state.nodes.isEmpty()) {
                                             if (state.link == Link.Loading) LoadingPanel()
                                             else if (state.link == Link.Online) Text(stringResource(R.string.empty), color = Muted)
@@ -473,7 +477,7 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
             else TextButton(dismiss,enabled=!busy) { Text(stringResource(R.string.cancel)) }
         })
 }
-@Composable private fun SyncStatus(state:PulseState, compact:Boolean=false) {
+@Composable internal fun SyncStatus(state:PulseState, compact:Boolean=false) {
     Column {
         val status=stringResource(state.link.label)
         val stale=if(state.stale && state.snapshot.updated!=null) " · "+stringResource(R.string.stale) else ""

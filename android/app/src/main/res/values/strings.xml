@@ -258,4 +258,11 @@
     <string name="dashboard_health_ok">All servers available</string>
     <string name="dashboard_health_degraded">Server unavailable</string>
     <string name="dashboard_health_unknown">Server status uncertain</string>
+    <string name="dashboard_unavailable">No servers reachable</string>
+    <string name="dashboard_available_servers">Servers available</string>
+    <string name="dashboard_incidents_stale">Incident feed may be stale</string>
+    <string name="dashboard_widget_details">Widget details</string>
+    <string name="dashboard_ai_insights">AI Insights</string>
+    <string name="dashboard_layout">Layout</string>
+    <string name="ux_preview">Preview</string>
 </resources>

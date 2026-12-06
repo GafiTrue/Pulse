@@ -53,9 +53,9 @@ internal class MetricAnalysis(val metric:Metric, history:List<Reading>, hour:Boo
         return slot((selected.time-start)/30_000L+direction)
     }
 }
-internal class Units(val metric:Metric,maximum:Double,private val locale:Locale=Locale.getDefault()) {
+internal class Units(val metric:Metric,maximum:Double,private val locale:Locale=Locale.getDefault(),fractionDigits:Int=2) {
     private val power=listOf(1.0,1e3,1e6,1e9).indexOfLast { maximum>=it }.coerceAtLeast(0)
-    private val number=NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits=2; isGroupingUsed=false }
+    private val number=NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits=fractionDigits; isGroupingUsed=false }
     fun format(value:Double?):String {
         val ru=locale.language=="ru"
         if(value==null) return if(metric==Metric.AVAILABILITY) (if(ru) "НЕИЗВЕСТНО" else "UNKNOWN") else "—"

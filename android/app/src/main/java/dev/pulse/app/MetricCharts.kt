@@ -67,7 +67,7 @@ import java.util.Date
 }
 
 @Composable internal fun MetricPlot(a:MetricAnalysis,hour:Boolean,window:(Boolean)->Unit,details:Boolean,
-    showWindow:Boolean=true,fullscreen:(()->Unit)?=null,expanded:Boolean=false) {
+    showWindow:Boolean=true,fullscreen:(()->Unit)?=null,expanded:Boolean=false,plotColor:Color=Violet,leadValue:String?=null) {
     val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val units=remember(a,locale){Units(a.metric,a.maximum ?: 0.0,locale)}
     val clock=DateFormat.getTimeInstance(DateFormat.MEDIUM)
@@ -100,6 +100,7 @@ import java.util.Date
                 Icon(Icons.Outlined.OpenInFull,stringResource(R.string.ux_metric_chart))
             }
         }
+        if(leadValue!=null) Text(leadValue,style=MetricNumber)
         if(expanded && !compact) TextButton({viewport=ChartViewport();picked=null}) { Text(stringResource(R.string.ux_reset_zoom)) }
         if(a.count==0) Text(stringResource(R.string.no_data),color=Muted)
         else {
@@ -158,7 +159,7 @@ import java.util.Date
                     fun y(p:Measurement)=((1-p.value!!/a.ceiling)*size.height).toFloat().coerceIn(1f,size.height-1f)
                     clipRect { a.segments.forEach { run ->
                         val first=run.first()
-                        if(run.size==1) drawCircle(Violet,3.dp.toPx(),Offset(x(first),y(first)))
+                        if(run.size==1) drawCircle(plotColor,3.dp.toPx(),Offset(x(first),y(first)))
                         else {
                             val line=Path().apply {
                                 moveTo(x(first),y(first))
@@ -169,12 +170,12 @@ import java.util.Date
                             }
                             if(a.metric!=Metric.AVAILABILITY) {
                                 val fill=Path().apply { addPath(line);lineTo(x(run.last()),size.height);lineTo(x(first),size.height);close() }
-                                drawPath(fill,Brush.verticalGradient(listOf(Violet.copy(alpha=.36f),Violet.copy(alpha=.04f))))
+                                drawPath(fill,Brush.verticalGradient(listOf(plotColor.copy(alpha=if(plotColor==Violet) .36f else .15f),plotColor.copy(alpha=.02f))))
                             }
-                            drawPath(line,Violet,style=Stroke(2.dp.toPx(),join=StrokeJoin.Round))
+                            drawPath(line,plotColor,style=Stroke((if(plotColor==Violet) 2 else 1.5).dp.toPx(),join=StrokeJoin.Round))
                         }
                     }
-                    picked?.let { drawLine(Lilac,Offset(x(it),0f),Offset(x(it),size.height),2.dp.toPx()) }
+                    picked?.let { drawLine(if(plotColor==Violet) Lilac else plotColor,Offset(x(it),0f),Offset(x(it),size.height),2.dp.toPx()) }
                     }
                 }
             }
