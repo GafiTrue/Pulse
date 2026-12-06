@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -194,12 +196,12 @@ private fun logo(canvas:Canvas) {
         }
     }
     AlertDialog(onDismissRequest={if(!working) close()},title={Text(stringResource(R.string.ux_report_preview))},
-        text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())) {
-            Text(stringResource(R.string.ux_report_warning),color=Muted)
+        text={Column(Modifier.fillMaxWidth().heightIn(max=450.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Choice(stringResource(R.string.ux_report_format),format,ReportFormat.entries,
                 {if(it==ReportFormat.Pdf) "PDF" else "Markdown"}) {format=it}
-            PulseMark()
-            Text(report.lineSequence().filterNot { it.startsWith("![Pulse]") }.joinToString("\n"),style=MaterialTheme.typography.bodySmall)
+            ReportPreview(source)
+            Text(stringResource(R.string.ux_report_warning),style=MaterialTheme.typography.bodySmall,color=Muted)
             if(failed) Text(stringResource(R.string.ux_report_error),color=Red)
             if(saved) Text(stringResource(R.string.ux_report_saved),color=Green)
         }},confirmButton={TextButton({
@@ -221,6 +223,75 @@ private fun logo(canvas:Canvas) {
                 },enabled=!working) {Text(stringResource(R.string.ux_report_share))}
             }
         })
+}
+
+@Composable private fun ReportPreview(source:ReportSource) {
+    val (incident,result)=source
+    val analyzed=result.analyzedIncident()
+    val locale=LocalConfiguration.current.locales[0]
+    val unavailable=stringResource(R.string.ux_not_recorded)
+    val status: @Composable (String?) -> String = { value ->
+        stringResource(when(value) {
+            "active" -> R.string.ux_report_active
+            "resolved" -> R.string.ux_report_resolved
+            else -> R.string.ux_not_recorded
+        })
+    }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+            PulseMark()
+            Text("Pulse",style=MaterialTheme.typography.titleLarge)
+        }
+        Text(stringResource(R.string.polish_report_title),style=Title)
+        Text(analyzed.alert ?: incident?.alert ?: unavailable,style=MaterialTheme.typography.titleSmall)
+        Text(analyzed.server ?: incident?.server ?: unavailable,color=Muted,style=TechnicalLabel)
+        ReportSection(R.string.ux_incident_event) {
+            val timestamp=runCatching { Instant.parse(analyzed.start).toEpochMilli() }.getOrNull()
+            timestamp?.let { Text(stringResource(R.string.inc_started,formatTimestamp(it))) }
+            Text(stringResource(R.string.ux_at_analysis)+" · "+status(analyzed.status))
+            Text(stringResource(R.string.ux_current_incident)+" · "+(incident?.let { status(it.status) }
+                ?: stringResource(R.string.ux_incident_unavailable)),color=Muted)
+        }
+        ReportSection(R.string.ux_ai_summary) {
+            Text(result.summary,style=MaterialTheme.typography.bodyLarge)
+            Text(result.providerName() ?: stringResource(if(result.mode=="fixture") R.string.diagnosis_fixture
+                else R.string.ux_provider_unknown),style=MaterialTheme.typography.labelMedium,color=Accent)
+            Text(stringResource(diagnosisTelemetryLabel(result.telemetry)),color=Muted)
+        }
+        ReportSection(R.string.diagnosis_hypotheses) {
+            result.hypotheses.forEachIndexed { index,hypothesis ->
+                Text("${index+1}. ${hypothesis.summary}")
+            }
+        }
+        ReportSection(R.string.ux_evidence) {
+            for (evidence in result.evidence()) {
+                val metric=evidence.metric()
+                val maximum=evidence.value("max")?.toDoubleOrNull()
+                val minimum=evidence.value("min")?.toDoubleOrNull()
+                val units=metric?.let { Units(it,maximum ?: 0.0,locale) }
+                Text(metric?.let { stringResource(it.title) } ?: stringResource(R.string.ux_incident_event),
+                    style=MaterialTheme.typography.titleSmall)
+                evidence.value("count")?.let { Text(stringResource(R.string.ux_evidence_samples,it),color=Muted) }
+                if(units!=null && (minimum!=null || maximum!=null)) Text(
+                    listOfNotNull(minimum?.let { units.format(it) },maximum?.let { units.format(it) }).joinToString(" – "),
+                    color=Muted)
+                if(metric==null) evidence.value("alert")?.let { Text(it,color=Muted) }
+            }
+        }
+        ReportSection(R.string.diagnosis_checks) {
+            result.checks.forEachIndexed { index,check -> Text("${index+1}. $check") }
+        }
+        ReportSection(R.string.diagnosis_limits) {
+            result.limitations.forEach { Text(it,color=Muted) }
+        }
+    }
+}
+
+@Composable private fun ReportSection(title:Int,content:@Composable ColumnScope.()->Unit) {
+    Section {
+        Text(stringResource(title),style=MaterialTheme.typography.titleSmall)
+        content()
+    }
 }
 
 internal object ReportFiles {

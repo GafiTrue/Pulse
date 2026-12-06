@@ -1,5 +1,8 @@
 package dev.pulse.app
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +36,14 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
     else -> null
 }
 
+internal fun diagnosisTelemetryLabel(value:String)=when(value) {
+    "complete" -> R.string.diagnosis_complete
+    "partial" -> R.string.diagnosis_partial
+    "no_history" -> R.string.diagnosis_no_history
+    "unavailable" -> R.string.diagnosis_unavailable
+    else -> R.string.diagnosis_unknown_coverage
+}
+
 @Composable internal fun DiagnosisScreen(state:DiagnosisState,incidents:List<IncidentRow>,select:(String)->Unit,
     analyze:()->Unit,previous:()->Unit={},saved:Map<String,DiagnosisDto> = emptyMap(),
     export:(ReportSource)->Unit={}) {
@@ -54,11 +65,15 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
         return
     }
     state.result?.let { result ->
-        Panel {
-            Text(stringResource(R.string.ux_ai_summary),style=Title)
+        Panel(tint=Accent) {
+            Text(stringResource(R.string.ux_ai_summary),style=MaterialTheme.typography.titleLarge)
             Text(result.summary,style=MaterialTheme.typography.bodyLarge)
-            Text(stringResource(if(result.mode=="fixture") R.string.diagnosis_fixture else R.string.diagnosis_live),style=MaterialTheme.typography.labelMedium,color=Accent)
-            if(result.mode=="live") Text(result.providerName() ?: stringResource(R.string.ux_provider_unknown),color=Muted)
+            HorizontalDivider(color=Edge,modifier=Modifier.padding(vertical=4.dp))
+            if(result.mode=="live") Text(result.providerName() ?: stringResource(R.string.ux_provider_unknown),
+                color=Ink,style=MaterialTheme.typography.titleSmall)
+            Text(stringResource(if(result.mode=="fixture") R.string.diagnosis_fixture else R.string.diagnosis_live),
+                modifier=Modifier.background(Accent.copy(alpha=.12f),CardShape).padding(horizontal=8.dp,vertical=3.dp),
+                style=MaterialTheme.typography.labelMedium,color=Accent)
             Text(clock.format(Date(Instant.parse(result.generated).toEpochMilli())),color=Muted,style=MaterialTheme.typography.bodySmall)
         }
     }
@@ -68,8 +83,9 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
         Text(stringResource(if(incident.status=="active") R.string.inc_active else R.string.inc_resolved),color=Muted)
         Text(clock.format(Date(incident.start)),color=Muted)
     } }
-    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        TextButton({if(state.result==null) analyze() else confirm=true},enabled=!state.busy) {
+    Column {
+        Button({if(state.result==null) analyze() else confirm=true},enabled=!state.busy,
+            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
             Text(stringResource(if(state.result==null) R.string.diagnosis_run else R.string.diagnosis_retry))
         }
         TextButton(previous,enabled=!state.busy) {Text(stringResource(R.string.ux_diagnosis_previous))}
@@ -93,8 +109,11 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
     }
     val result=state.result ?: return
     Text(stringResource(R.string.diagnosis_hypotheses),style=Title)
-    result.hypotheses.forEach { hypothesis -> Section {
-        Text(hypothesis.summary,style=Title)
+    result.hypotheses.forEachIndexed { index,hypothesis -> Section {
+        Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.Top) {
+            Text((index+1).toString(),style=TechnicalLabel,color=Accent)
+            Text(hypothesis.summary,style=Title,modifier=Modifier.weight(1f))
+        }
         val level=when(hypothesis.uncertainty) {
             "low" -> R.string.diagnosis_low;"medium" -> R.string.diagnosis_medium;else -> R.string.diagnosis_high
         }
@@ -105,23 +124,33 @@ internal fun DiagnosisDto.providerName()=if(mode!="live") null else when(provide
     } }
     Section {
         Text(stringResource(R.string.diagnosis_checks),style=Title)
-        result.checks.forEach { check -> Text(check,style=MaterialTheme.typography.bodyMedium) }
-    }
-    Text(stringResource(R.string.ux_evidence),style=Title)
-    result.evidence().forEach { EvidenceCard(it) }
-    Panel {
-        val status=when(result.telemetry) {
-            "complete" -> R.string.diagnosis_complete;"partial" -> R.string.diagnosis_partial
-            "no_history" -> R.string.diagnosis_no_history;"unavailable" -> R.string.diagnosis_unavailable
-            else -> R.string.diagnosis_unknown_coverage
+        result.checks.forEachIndexed { index,check ->
+            Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                Text((index+1).toString(),style=TechnicalLabel,color=Accent)
+                Text(check,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f))
+            }
         }
-        Text(stringResource(status),style=Title)
+    }
+    var showEvidence by remember(result) { mutableStateOf(false) }
+    OutlinedButton({showEvidence=!showEvidence},Modifier.heightIn(min=48.dp)) {
+        Text(stringResource(R.string.ux_evidence)+" · "+result.observations.size)
+    }
+    if(showEvidence) result.evidence().forEach { EvidenceCard(it) }
+    Panel {
+        val qualityColor=when(result.telemetry) {
+            "complete" -> Green
+            "partial" -> Warning
+            "unavailable" -> Red
+            else -> Muted
+        }
+        Text(stringResource(R.string.ux_report_coverage),style=Title)
+        Text(stringResource(diagnosisTelemetryLabel(result.telemetry)),style=MaterialTheme.typography.titleSmall,color=qualityColor)
         Metric.entries.forEach { metric ->
             result.coverage.entries.firstOrNull { it.key.equals(metric.name,true) }?.value?.let { sample ->
                 Text(stringResource(metric.title)+" · "+stringResource(R.string.coverage,sample.received,sample.expected))
                 if(sample.expected>0) {
                     val progress=(sample.received.toFloat()/sample.expected).coerceIn(0f,1f)
-                    LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().padding(vertical=4.dp))
+                    LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().padding(vertical=4.dp),color=qualityColor)
                 }
             }
         }

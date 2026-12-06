@@ -354,8 +354,8 @@ private val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.Storage, Ico
                                     TextButton(onClick=retry) { Text(stringResource(R.string.refresh),color=Accent) }
                                 }
                                 SyncStatus(state)
-                                ServerControls(state,search,filter,register,dismiss)
-                                ServerList(state,profile,incidentState,saveProfile,favoriteOnly) { nav.navigate("detail/"+it) }
+                                ServerControls(state,search,register,dismiss)
+                                ServerList(state,profile,incidentState,saveProfile,filter,favoriteOnly) { nav.navigate("detail/"+it) }
                             }
                             Screen.Incidents -> IncidentFeed(incidentState,refreshIncidents) { nav.navigate("incident/$it") }
                             Screen.AI -> DiagnosisScreen(diagnosisState,incidentState.rows,selectDiagnosis,runDiagnosis,

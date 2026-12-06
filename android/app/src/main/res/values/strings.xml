@@ -267,4 +267,6 @@
     <string name="ux_preview">Preview</string>
     <string name="identity_about">About</string>
     <string name="identity_last_known">Last known infrastructure state</string>
+    <string name="polish_server_filters">Filters and sort</string>
+    <string name="polish_report_title">Incident diagnosis report</string>
 </resources>

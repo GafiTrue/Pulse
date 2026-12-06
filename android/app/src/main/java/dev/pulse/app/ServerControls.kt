@@ -1,6 +1,7 @@
 package dev.pulse.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -8,22 +9,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 
 @Composable internal fun ServerControls(state: PulseState, search:(String)->Unit,
-                                         filter:(ServerStatus?)->Unit, register:(String)->Unit, dismiss:()->Unit) {
+                                         register:(String)->Unit, dismiss:()->Unit) {
     var dialog by rememberSaveable { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    OutlinedTextField(state.query, search, modifier=Modifier.fillMaxWidth(), singleLine=true,
-        label={ Text(stringResource(R.string.search)) })
-    Row(horizontalArrangement=Arrangement.SpaceBetween, modifier=Modifier.fillMaxWidth()) {
-        Box {
-            TextButton({menu=true}) { Text(stringResource(state.filter?.label ?: R.string.all_status)+" ▾") }
-            DropdownMenu(menu,{menu=false}) {
-                (listOf(null)+ServerStatus.entries).forEach { status ->
-                    DropdownMenuItem(text={Text(stringResource(status?.label ?: R.string.all_status))},
-                        onClick={filter(status);menu=false})
-                }
-            }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+        OutlinedTextField(state.query, search, modifier=Modifier.weight(1f), singleLine=true,
+            label={ Text(stringResource(R.string.search)) })
+        IconButton({dialog=true}) {
+            Icon(androidx.compose.material.icons.Icons.Outlined.Add,stringResource(R.string.add_demo))
         }
-        TextButton({dialog=true}) { Text(stringResource(R.string.add_demo)) }
     }
     if(dialog) {
         var input by rememberSaveable { mutableStateOf("") }

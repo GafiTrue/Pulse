@@ -39,9 +39,10 @@ internal fun incidentEvents(incident:IncidentRow,diagnosis:DiagnosisDto?):List<T
                     Box(Modifier.align(Alignment.TopCenter).padding(top=9.dp).size(10.dp)
                         .background(if(event.title==R.string.ux_alert_resolved) Green else Accent,CircleShape))
                 }
-                Column(Modifier.padding(vertical=3.dp)) {
+                Column(Modifier.padding(vertical=6.dp)) {
                     Text(stringResource(event.title),style=MaterialTheme.typography.titleSmall)
-                    Text(clock.format(Date(event.stamp))+" · "+event.source,color=Muted)
+                    Text(clock.format(Date(event.stamp)),style=TechnicalLabel,color=Muted)
+                    Text(event.source,style=MaterialTheme.typography.labelSmall,color=Muted)
                 }
             }
         }

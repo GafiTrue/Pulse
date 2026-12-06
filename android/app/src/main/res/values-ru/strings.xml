@@ -267,4 +267,6 @@
     <string name="ux_preview">Предпросмотр</string>
     <string name="identity_about">О приложении</string>
     <string name="identity_last_known">Последнее известное состояние инфраструктуры</string>
+    <string name="polish_server_filters">Фильтры и сортировка</string>
+    <string name="polish_report_title">Отчёт о диагностике инцидента</string>
 </resources>
