@@ -31,7 +31,7 @@ import java.io.File
 import java.io.OutputStream
 import java.time.Instant
 
-private const val REPORT_LOGO_SVG="""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 42"><rect width="72" height="42" rx="10" fill="#202039"/><path d="M9 22H20L26 32L35 10L44 30L51 18L58 22H63" fill="none" stroke="#A78BFA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
+private const val REPORT_LOGO_SVG="""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 42"><rect width="72" height="42" rx="10" fill="#3659E3"/><path d="M9 22H23L28 31L36 10L44 25H63" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
 
 internal data class ReportSource(val incident:IncidentRow?,val diagnosis:DiagnosisDto,val incidentId:String?=incident?.id)
 
@@ -155,10 +155,10 @@ internal fun writeReport(target:OutputStream,body:String,format:ReportFormat) {
 }
 private fun logo(canvas:Canvas) {
     val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color=Color.rgb(104,65,207);strokeWidth=3f;style=Paint.Style.STROKE;strokeCap=Paint.Cap.ROUND
+        color=Color.rgb(54,89,227);strokeWidth=3f;style=Paint.Style.STROKE;strokeCap=Paint.Cap.ROUND;strokeJoin=Paint.Join.ROUND
     }
     val trace=Path().apply {
-        moveTo(46f,38f);lineTo(56f,38f);lineTo(62f,45f);lineTo(70f,26f);lineTo(77f,42f);lineTo(84f,36f);lineTo(92f,38f)
+        moveTo(46f,38f);lineTo(58f,38f);lineTo(63f,45f);lineTo(71f,26f);lineTo(79f,40f);lineTo(92f,40f)
     }
     canvas.drawPath(trace,ink)
 }
@@ -198,7 +198,7 @@ private fun logo(canvas:Canvas) {
             Text(stringResource(R.string.ux_report_warning),color=Muted)
             Choice(stringResource(R.string.ux_report_format),format,ReportFormat.entries,
                 {if(it==ReportFormat.Pdf) "PDF" else "Markdown"}) {format=it}
-            Wave()
+            PulseMark()
             Text(report.lineSequence().filterNot { it.startsWith("![Pulse]") }.joinToString("\n"),style=MaterialTheme.typography.bodySmall)
             if(failed) Text(stringResource(R.string.ux_report_error),color=Red)
             if(saved) Text(stringResource(R.string.ux_report_saved),color=Green)
