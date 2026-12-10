@@ -6,6 +6,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from zipfile import ZipFile
 
 APP = "dev.pulse.app"
 COMPONENT = APP + "/.MainActivity"
@@ -53,6 +54,10 @@ def launch():
 
 
 def main(folder, run_number):
+    for offset in (0, 1):
+        with ZipFile(folder / f"pulse-cloud-{offset}.apk") as apk:
+            assert any(b"https://153-51-182-113.sslip.io/" in apk.read(entry) for entry in apk.namelist()
+                       if re.fullmatch(r"classes[0-9]*\.dex", entry)), "Missing HTTPS endpoint in signed APK"
     base = 100000 + 2 * run_number
     adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
     adb("shell", "svc", "wifi", "disable")

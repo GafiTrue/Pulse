@@ -61,6 +61,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           artifact-ids: ${{ needs.unsigned.outputs.artifact-id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/unsigned
       - name: Sign and verify reviewed APKs
         env:
