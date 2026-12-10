@@ -1,0 +1,85 @@
+
+name: Cloud APK signing
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloud-apk-signing
+  cancel-in-progress: false
+jobs:
+  signed-cloud:
+    if: github.repository == 'GafiTrue/Pulse' && github.ref == 'refs/heads/main'
+    environment: pulse-cloud-signing
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"'
+      - name: Assemble consecutive unsigned packages
+        working-directory: android
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed"
+          for offset in 0 1; do
+            code=$((100000 + GITHUB_RUN_NUMBER * 2 + offset))
+            ./gradlew --no-daemon :app:assembleRelease \
+              -PpulseBackendUrl=https://153-51-182-113.sslip.io/ \
+              -PpulseVersionCode="$code" -PpulseVersionName="0.9.0-demo.$code"
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/unsigned/$offset.apk"
+          done
+      - name: Sign and verify the pinned release certificate
+        env:
+          PULSE_KEYSTORE_BASE64: ${{ secrets.PULSE_KEYSTORE_BASE64 }}
+          PULSE_KEYSTORE_PASSWORD: ${{ secrets.PULSE_KEYSTORE_PASSWORD }}
+          PULSE_CERT_SHA256: ${{ vars.PULSE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/pulse-signing.XXXXXXXX")
+          trap 'rm -f -- "$key"' EXIT
+          : "${PULSE_KEYSTORE_BASE64:?Configure the signing environment}" "${PULSE_KEYSTORE_PASSWORD:?Configure the signing environment}"
+          printf '%s' "$PULSE_KEYSTORE_BASE64" | base64 --decode > "$key"
+          expected=$(printf '%s' "$PULSE_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          cd "$RUNNER_TEMP/signed"
+          for offset in 0 1; do
+            name="pulse-cloud-$offset.apk"
+            "$tools/zipalign" -f 4 "$RUNNER_TEMP/unsigned/$offset.apk" "$RUNNER_TEMP/aligned-$offset.apk"
+            "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias pulse-cloud \
+              --ks-pass env:PULSE_KEYSTORE_PASSWORD --key-pass env:PULSE_KEYSTORE_PASSWORD \
+              --out "$name" "$RUNNER_TEMP/aligned-$offset.apk"
+            "$tools/apksigner" verify --print-certs "$name" > "$name.cert.txt"
+            actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$name.cert.txt")
+            test "$actual" = "$expected"
+            "$tools/aapt" dump badging "$name" | sed -n '1p' > "$name.version.txt"
+            grep -q "name='dev.pulse.app'" "$name.version.txt"
+          done
+          printf 'git_sha=%s\nchannel=cloud-signed\n' "$GITHUB_SHA" > build.txt
+          sha256sum *.apk > SHA256SUMS
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Verify in-place installation with the permanent signer
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: default
+          script: |
+            adb install "$RUNNER_TEMP/signed/pulse-cloud-0.apk"
+            adb shell dumpsys package dev.pulse.app | tr -d '\r' | sed -n 's/.*firstInstallTime=//p' > "$RUNNER_TEMP/first-install"
+            test -s "$RUNNER_TEMP/first-install"
+            adb install -r "$RUNNER_TEMP/signed/pulse-cloud-1.apk"
+            adb shell dumpsys package dev.pulse.app | tr -d '\r' | sed -n 's/.*firstInstallTime=//p' | diff - "$RUNNER_TEMP/first-install"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-cloud-signed
+          path: ${{ runner.temp }}/signed/
+          if-no-files-found: error

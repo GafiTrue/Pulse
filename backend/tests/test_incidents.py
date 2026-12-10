@@ -1,6 +1,7 @@
 import base64
 from datetime import datetime
 from uuid import UUID
+from time import perf_counter
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,12 +29,14 @@ def alert(status="firing", start="2026-11-30T10:00:00.123456789Z", fingerprint="
     )
 
 
-def test_group_dedup_lifecycle_and_ack(service):
+def test_group_dedup_lifecycle_and_ack(service, record_property):
     client, webhook, ack = service
     path = "/internal/alertmanager"
     other = alert(fingerprint="0000000000000002", severity="warning", target="other")
-    for entries in ([alert(), other], [alert()], [alert("resolved")], [alert()]):
+    for index, entries in enumerate(([alert(), other], [alert()], [alert("resolved")], [alert()])):
+        started = perf_counter()
         assert client.post(path, headers=webhook, json={"alerts": entries}).status_code == 204
+        record_property(f"webhook_testclient_ms_{index}", round((perf_counter() - started) * 1000, 2))
     active = client.get("/v1/incidents", params={"status": "active", "severity": "warning", "server_id": "other"})
     assert [x["server_id"] for x in active.json()] == ["other"]
     resolved, = client.get("/v1/incidents", params={"status": "resolved"}).json()

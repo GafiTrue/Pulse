@@ -34,6 +34,11 @@ def compose(*args):
 
 if __name__ == "__main__":
     wait_for(lambda: any(node["status"] == "up" for node in get("/v1/servers")))
+    started = time.perf_counter()
+    get("/v1/servers/demo-node/metrics?window=15m")
+    os.makedirs("backend-evidence", exist_ok=True)
+    with open("backend-evidence/performance.json", "w", encoding="utf-8") as evidence:
+        json.dump({"live_metrics_http_ms": round((time.perf_counter() - started) * 1000, 2)}, evidence)
     assert target_down() == []
     compose("stop", "node-exporter")
     try:

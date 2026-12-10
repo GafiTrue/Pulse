@@ -32,6 +32,18 @@ jobs:
           name: pulse-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Build an incremental package and compare public signer fingerprints
+        working-directory: android
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/pulse-initial.apk"
+          ./gradlew --no-daemon :app:assembleDebug -PpulseVersionCode=2 -PpulseVersionName=0.9.0-ci-update
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/pulse-upgrade.apk"
+          mkdir -p ci-evidence
+          for apk in "$RUNNER_TEMP/pulse-initial.apk" "$RUNNER_TEMP/pulse-upgrade.apk"; do
+            "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" > "ci-evidence/$(basename "$apk").cert.txt"
+          done
+          cmp ci-evidence/pulse-initial.apk.cert.txt ci-evidence/pulse-upgrade.apk.cert.txt
       - name: Start real monitoring stack
         run: docker compose -f infrastructure/compose.yaml --profile incidents up --build --wait backend node-exporter alertmanager
       - name: Enable emulator acceleration
@@ -44,9 +56,10 @@ jobs:
           target: default
           disable-animations: true
           script: |
-            cd android && ./gradlew connectedDebugAndroidTest && cd ..
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            python3 android/ci/capture.py
+            cd android && ./gradlew connectedDebugAndroidTest && mkdir -p ci-evidence/api33 && cp -r app/build/outputs/androidTest-results/connected/* ci-evidence/api33/ && cd ..
+            adb install -r "$RUNNER_TEMP/pulse-initial.apk"
+            mkdir -p android/ci-evidence
+            status=0; PULSE_UPGRADE_APK="$RUNNER_TEMP/pulse-upgrade.apk" python3 android/ci/capture.py || status=$?; adb logcat -d -s AndroidRuntime > android/ci-evidence/android-runtime.log || true; exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -61,11 +74,22 @@ jobs:
         run: |
           ./gradlew --no-daemon -PpulseBackendUrl=https://153-51-182-113.sslip.io/ :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk pulse-cloud-debug.apk
+      - name: Record cloud build checksum and signer
+        if: ${{ !cancelled() && steps.cloud_build.outcome == 'success' }}
+        working-directory: android
+        run: |
+          sha256sum pulse-cloud-debug.apk > pulse-cloud-debug.sha256
+          printf 'git_sha=%s\nchannel=ci-debug\n' "$GITHUB_SHA" > pulse-cloud-debug-build.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging pulse-cloud-debug.apk | sed -n '1p' >> pulse-cloud-debug-build.txt
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs pulse-cloud-debug.apk >> pulse-cloud-debug-build.txt
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.cloud_build.outcome == 'success' }}
         with:
           name: pulse-cloud-debug
-          path: android/pulse-cloud-debug.apk
+          path: |
+            android/pulse-cloud-debug.apk
+            android/pulse-cloud-debug.sha256
+            android/pulse-cloud-debug-build.txt
           if-no-files-found: error
       - name: Verify profile, storage and launcher on Android API 35
         if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.android_build.outcome == 'success' }}
@@ -81,5 +105,13 @@ jobs:
             test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
             test "$(adb shell settings get global wifi_on | tr -d '\r')" = 0
             ./android/gradlew -p android connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pulse-android-test-evidence
+          path: |
+            android/app/build/test-results/
+            android/app/build/outputs/androidTest-results/
+            android/ci-evidence/
       - if: always()
         run: docker compose -f infrastructure/compose.yaml --profile incidents down
