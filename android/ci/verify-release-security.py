@@ -1,7 +1,9 @@
 
 """Verify security properties of the merged manifest and the shipped release APK."""
 import re
+import subprocess
 import sys
+from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
@@ -18,14 +20,30 @@ app = manifest.find("application")
 assert app is not None
 assert app.get(ANDROID + "allowBackup") == "false"
 assert app.get(ANDROID + "fullBackupContent") == "false"
-backup_reference = app.get(ANDROID + "dataExtractionRules", "")
-resource_table = open(sys.argv[3], encoding="utf-8").read()
-backup_id = re.search(r"\bresource (0x[0-9a-fA-F]+)\s+(?:[\w.]+:)?xml/pulse_data_extraction\b", resource_table)
-assert backup_id, "Backup policy is missing from the compiled resource table"
-assert backup_reference.endswith(("/pulse_data_extraction", backup_id[1], backup_id[1][2:])), (
-    f"Application backup policy references {backup_reference!r}"
-)
-backup = ET.parse(sys.argv[4]).getroot()
+resource_table = Path(sys.argv[3]).read_text(encoding="utf-8")
+report_directory = Path(sys.argv[5])
+
+
+def compiled_xml(name, reference):
+    # Release resource paths can be shortened by the Android build tools.
+    entry = re.search(
+        rf"(?m)^\s*resource (0x[0-9a-fA-F]+)\s+(?:[\w.]+:)?xml/{name}\b[^\n]*\n"
+        r"[^\n]*\(file\) (res/[^\s]+\.xml)\b",
+        resource_table,
+    )
+    assert entry, f"Compiled resource xml/{name} missing from resource table"
+    resource_id, apk_path = entry.groups()
+    assert reference.endswith(("/" + name, resource_id, resource_id[2:])), (
+        f"Expected xml/{name}, got {reference!r}"
+    )
+    content = subprocess.check_output(
+        [sys.argv[4], "resources", "xml", "--file", "/" + apk_path, sys.argv[2]]
+    )
+    (report_directory / (name + ".xml")).write_bytes(content)
+    return ET.fromstring(content)
+
+
+backup = compiled_xml("pulse_data_extraction", app.get(ANDROID + "dataExtractionRules", ""))
 assert backup.tag == "data-extraction-rules"
 domains = {"root", "file", "database", "sharedpref", "external", "device_root",
            "device_file", "device_database", "device_sharedpref"}
@@ -49,6 +67,11 @@ provider, = [row for row in app.findall("provider")
              if row.get(ANDROID + "authorities") == "dev.pulse.app.reports"]
 assert provider.get(ANDROID + "exported") == "false"
 assert provider.get(ANDROID + "grantUriPermissions") == "true"
+provider_paths, = [row for row in provider.findall("meta-data")
+                   if row.get(ANDROID + "name") == "android.support.FILE_PROVIDER_PATHS"]
+paths = compiled_xml("pulse_report_paths", provider_paths.get(ANDROID + "resource", ""))
+assert paths.tag == "paths"
+assert [(row.tag, row.get("path")) for row in paths] == [("cache-path", "reports/")]
 with ZipFile(sys.argv[2]) as apk:
     members = apk.namelist()
     assert not any(name.endswith((".p12", ".jks", ".keystore", ".env")) for name in members)
