@@ -14,12 +14,16 @@ def matches_token(value: str | None, variable: str) -> bool:
 
 
 def protect(request: Request):
-    path = request.url.path
-    if path == "/internal/health" or path == "/internal/alertmanager":
+    # Use the same ASGI path the router matches, independent of URL reconstruction.
+    path = request.scope["path"]
+    headers = request.headers.getlist("authorization")
+    if len(headers) > 1:
+        return unauthorized(request)
+    if (request.method, path) in {("GET", "/internal/health"), ("POST", "/internal/alertmanager")}:
         return None
-    if os.getenv("PULSE_REQUIRE_AUTH") != "1":
+    if os.getenv("PULSE_REQUIRE_AUTH", "0") == "0":
         return None
-    credentials = request.headers.get("authorization")
+    credentials = headers[0] if headers else None
     read = request.method in {"GET", "HEAD"}
     if read:
         roles = ("PULSE_READ_TOKEN", "PULSE_ACK_TOKEN", "PULSE_REGISTER_TOKEN", "PULSE_DIAGNOSTIC_TOKEN")
@@ -36,5 +40,9 @@ def protect(request: Request):
     if any(matches_token(credentials, role) for role in
            ("PULSE_READ_TOKEN", "PULSE_ACK_TOKEN", "PULSE_REGISTER_TOKEN", "PULSE_DIAGNOSTIC_TOKEN")):
         return error(request, 403, "forbidden", "Insufficient permission")
+    return unauthorized(request)
+
+
+def unauthorized(request):
     return error(request, 401, "unauthorized", "Valid bearer token required",
                  {"WWW-Authenticate": "Bearer"})

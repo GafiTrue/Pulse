@@ -1,0 +1,81 @@
+
+name: Security
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan reachable Git history and clean tree
+        run: |
+          mkdir -p "$RUNNER_TEMP/security"
+          status=0
+          for source in git dir; do
+            options=()
+            if [ "$source" = git ]; then options+=(--log-opts=--all); fi
+            docker run --rm --network none \
+              -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+              -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/security:/reports" \
+              ghcr.io/gitleaks/gitleaks:v8.28.0 "$source" /repo --redact=100 --no-banner \
+              --report-format=json --report-path="/reports/gitleaks-$source.json" --exit-code=42 "${options[@]}" || status=$?
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: pulse-secret-audit
+          path: ${{ runner.temp }}/security/
+  dependencies:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Resolve and audit Python dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/security"
+          python3 -m venv "$RUNNER_TEMP/audit-env"
+          "$RUNNER_TEMP/audit-env/bin/pip" install pip-audit==2.9.0
+          rc=0
+          "$RUNNER_TEMP/audit-env/bin/pip-audit" -r backend/requirements.txt \
+            -f json -o "$RUNNER_TEMP/security/pip-audit.json" || rc=$?
+          python3 - "$RUNNER_TEMP/security/pip-audit.json" "$rc" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text())
+          findings = sum(len(dep["vulns"]) for dep in report["dependencies"])
+          assert not any(dep.get("skip_reason") for dep in report["dependencies"]), "Incomplete dependency audit"
+          assert (int(sys.argv[2]) == 0 and findings == 0) or (int(sys.argv[2]) == 1 and findings > 0)
+          print(f"Published advisory findings: {findings}")
+          PY
+      - name: Scan pinned container versions
+        run: |
+          mkdir -p "$RUNNER_TEMP/security" "$RUNNER_TEMP/trivy"
+          docker build --target runtime -t pulse-p10-backend ./backend
+          fail=0
+          for image in pulse-p10-backend prom/prometheus:v3.5.0 prom/node-exporter:v1.9.1 prom/alertmanager:v0.31.1 caddy:2.11.9; do
+            key=$(printf '%s' "$image" | tr '/:' '-')
+            if ! docker image inspect "$image" >/dev/null 2>&1; then docker pull "$image"; fi
+            docker save --output "$RUNNER_TEMP/trivy/image.tar" "$image"
+            docker run --rm -v "$RUNNER_TEMP/trivy:/scan" -v "$RUNNER_TEMP/security:/reports" \
+              ghcr.io/aquasecurity/trivy:0.76.2 image --cache-dir /scan/cache --input /scan/image.tar \
+              --scanners vuln --format json --output "/reports/trivy-$key.json" || fail=1
+          done
+          exit "$fail"
+      - name: Validate cloud proxy config in an isolated container
+        if: always()
+        run: |
+          docker run --rm --network none -v "$PWD/infrastructure/alertmanager/Caddyfile.p08:/etc/caddy/Caddyfile:ro" \
+            caddy:2.11.9 caddy adapt --validate --config /etc/caddy/Caddyfile --adapter caddyfile \
+            > "$RUNNER_TEMP/security/caddy-adapted.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: pulse-dependency-audit
+          path: ${{ runner.temp }}/security/

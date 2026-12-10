@@ -3,6 +3,8 @@ services:
     build:
       context: ../backend
       target: runtime
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     environment:
       PULSE_WEBHOOK_TOKEN: ${PULSE_WEBHOOK_TOKEN:-}
       PULSE_REQUIRE_AUTH: ${PULSE_REQUIRE_AUTH:-0}

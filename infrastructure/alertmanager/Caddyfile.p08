@@ -1,4 +1,10 @@
 153-51-182-113.sslip.io {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
 	@read {
 		method GET HEAD
 		path_regexp pulseRead ^/(health|v1/servers(/[a-z][a-z0-9_-]{0,63}/metrics)?|v1/incidents(/[0-9a-fA-F-]{36}(/diagnosis)?)?)$

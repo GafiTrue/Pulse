@@ -1,4 +1,5 @@
 services:
   backend:
+    restart: unless-stopped
     environment:
       PULSE_REQUIRE_AUTH: "1"

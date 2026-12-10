@@ -9,7 +9,7 @@ jobs:
       run:
         working-directory: infrastructure
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Generate isolated incident credentials
         shell: bash
         run: |
@@ -43,7 +43,7 @@ jobs:
           mkdir -p ../backend-evidence
           docker compose --profile incidents ps -a > ../backend-evidence/compose-status.txt
           docker compose --profile incidents logs --no-color --tail=200 backend prometheus node-exporter alertmanager > ../backend-evidence/compose.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: pulse-backend-test-evidence
