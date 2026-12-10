@@ -60,8 +60,31 @@ jobs:
             adb install -r "$RUNNER_TEMP/pulse-initial.apk"
             mkdir -p android/ci-evidence
             status=0; PULSE_UPGRADE_APK="$RUNNER_TEMP/pulse-upgrade.apk" python3 android/ci/capture.py || status=$?; adb logcat -d -s AndroidRuntime > android/ci-evidence/android-runtime.log || true; exit "$status"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - name: Scan screenshots and runtime evidence for credentials
         if: always()
+        run: |
+          scan=$(mktemp -d)
+          trap 'rm -rf -- "$scan"' EXIT
+          mkdir -p android/ci-evidence
+          if ! command -v tesseract >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-rus
+          elif ! tesseract --list-langs | grep -qx rus; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends tesseract-ocr-rus
+          fi
+          shopt -s nullglob
+          for img in screenshots/*.png; do
+            tesseract "$img" "$scan/$(basename "$img" .png)" -l eng+rus 2>/dev/null
+          done
+          if [ -f android/ci-evidence/android-runtime.log ]; then
+            cp android/ci-evidence/android-runtime.log "$scan/"
+          fi
+          docker run --rm --network none -v "$scan:/scan:ro" -v "$PWD/android/ci-evidence:/reports" \
+            ghcr.io/gitleaks/gitleaks:v8.28.0 dir /scan --redact=100 --no-banner \
+            --report-format=json --report-path=/reports/gitleaks-evidence.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success()
         with:
           name: pulse-online-offline
           path: screenshots/*.png
@@ -132,11 +155,24 @@ jobs:
       - name: Inspect release package and Android dependencies
         run: |
           mkdir -p "$RUNNER_TEMP/android-security"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$RUNNER_TEMP/unsigned/1.apk" \
-            > "$RUNNER_TEMP/android-security/release-manifest.xml"
-          python3 android/ci/verify-release-security.py "$RUNNER_TEMP/android-security/release-manifest.xml" "$RUNNER_TEMP/unsigned/1.apk"
+          apk="$RUNNER_TEMP/unsigned/1.apk"
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          report="$RUNNER_TEMP/android-security"
+          "$analyzer" manifest print "$apk" > "$report/release-manifest.xml"
+          "$analyzer" resources xml --file /res/xml/pulse_data_extraction.xml "$apk" > "$report/backup-rules.xml"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump resources "$apk" > "$RUNNER_TEMP/apk-resources.txt"
+          python3 android/ci/verify-release-security.py "$report/release-manifest.xml" "$apk" \
+            "$RUNNER_TEMP/apk-resources.txt" "$report/backup-rules.xml"
           ./android/gradlew -p android :app:dependencies --configuration releaseRuntimeClasspath \
-            > "$RUNNER_TEMP/android-security/release-dependencies.txt"
+            > "$report/release-dependencies.txt"
+          scan=$(mktemp -d)
+          trap 'rm -rf -- "$scan"' EXIT
+          for dex in $(unzip -Z1 "$apk" 'classes*.dex'); do
+            unzip -p "$apk" "$dex" | strings -n 12 > "$scan/$dex.txt"
+          done
+          docker run --rm --network none -v "$scan:/scan:ro" -v "$report:/reports" \
+            ghcr.io/gitleaks/gitleaks:v8.28.0 dir /scan --redact=100 --no-banner \
+            --report-format=json --report-path=/reports/gitleaks-apk.json
       - name: Verify release signing with a disposable test certificate
         run: |
           set -euo pipefail

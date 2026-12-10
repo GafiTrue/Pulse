@@ -18,7 +18,21 @@ app = manifest.find("application")
 assert app is not None
 assert app.get(ANDROID + "allowBackup") == "false"
 assert app.get(ANDROID + "fullBackupContent") == "false"
-assert app.get(ANDROID + "dataExtractionRules", "").endswith("pulse_data_extraction")
+backup_reference = app.get(ANDROID + "dataExtractionRules", "")
+resource_table = open(sys.argv[3], encoding="utf-8").read()
+backup_id = re.search(r"\bresource (0x[0-9a-fA-F]+)\s+(?:[\w.]+:)?xml/pulse_data_extraction\b", resource_table)
+assert backup_id, "Backup policy is missing from the compiled resource table"
+assert backup_reference.endswith(("/pulse_data_extraction", backup_id[1], backup_id[1][2:])), (
+    f"Application backup policy references {backup_reference!r}"
+)
+backup = ET.parse(sys.argv[4]).getroot()
+assert backup.tag == "data-extraction-rules"
+domains = {"root", "file", "database", "sharedpref", "external", "device_root",
+           "device_file", "device_database", "device_sharedpref"}
+for kind in ("cloud-backup", "device-transfer"):
+    section = backup.find(kind)
+    assert section is not None and all(node.tag == "exclude" for node in section)
+    assert {(node.get("domain"), node.get("path")) for node in section} == {(domain, ".") for domain in domains}
 assert app.get(ANDROID + "usesCleartextTraffic") == "false"
 assert app.get(ANDROID + "debuggable") in (None, "false")
 assert app.get(ANDROID + "networkSecurityConfig") is None
