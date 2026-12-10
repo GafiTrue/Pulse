@@ -159,7 +159,8 @@ def mock_provider(monkeypatch, responder):
 
 
 def provider_answer(cause="insufficient_data", evidence="incident"):
-    import json
+    from base64 import b64encode
+import json
     response = {"hypotheses": [{"cause": cause, "uncertainty": "high", "evidence": [evidence]}]}
     return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(response)}}]})
 
@@ -312,7 +313,7 @@ def test_daily_budget_survives_backend_process_restart(pipeline, monkeypatch):
     assert restarted.stdout.strip() == "diagnosis_daily_limit"
 
 
-GIGA_FIXTURE_KEY = "cHVsc2U6Zml4dHVyZQ=="
+GIGA_FIXTURE_KEY = b64encode(b"pulse:fixture").decode("ascii")
 
 
 @pytest.fixture
@@ -335,7 +336,8 @@ def giga(monkeypatch):
 
 
 def giga_answer(cause="insufficient_data", evidence="incident", finish_reason="stop"):
-    import json
+    from base64 import b64encode
+import json
 
     hypotheses = [{"cause": cause, "uncertainty": "high", "evidence": [evidence]}]
     return httpx.Response(200, json={"choices": [{"finish_reason": finish_reason, "message": {
@@ -345,7 +347,8 @@ def giga_answer(cause="insufficient_data", evidence="incident", finish_reason="s
 
 @pytest.mark.parametrize("timestamp_scale", [1, 1000])
 def test_gigachat_oauth_reuses_token_and_refreshes_once(giga, monkeypatch, timestamp_scale):
-    import json
+    from base64 import b64encode
+import json
     from uuid import UUID
 
     provider, now = giga

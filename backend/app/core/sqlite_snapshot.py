@@ -20,6 +20,7 @@ def snapshot(source: Path, destination: Path) -> None:
         with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=5)) as active:
             with closing(sqlite3.connect(temporary)) as copy:
                 active.backup(copy)
+                copy.execute("PRAGMA journal_mode=DELETE").fetchone()
                 if copy.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                     raise RuntimeError("SQLite snapshot failed integrity_check")
         with temporary.open("rb") as data:

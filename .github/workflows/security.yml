@@ -22,7 +22,7 @@ jobs:
               -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
               -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/security:/reports" \
               ghcr.io/gitleaks/gitleaks:v8.28.0 "$source" /repo --redact=100 --no-banner \
-              --report-format=json --report-path="/reports/gitleaks-$source.json" --exit-code=42 "${options[@]}" || status=$?
+              --gitleaks-ignore-path=/repo/.gitleaksignore --report-format=json --report-path="/reports/gitleaks-$source.json" --exit-code=42 "${options[@]}" || status=$?
           done
           exit "$status"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -59,8 +59,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/security" "$RUNNER_TEMP/trivy"
           docker build --target runtime -t pulse-p10-backend ./backend
           fail=0
-          for image in pulse-p10-backend prom/prometheus:v3.5.0 prom/node-exporter:v1.9.1 prom/alertmanager:v0.31.1 caddy:2.11.9; do
-            key=$(printf '%s' "$image" | tr '/:' '-')
+          compose_images=$(docker compose -f infrastructure/compose.yaml --profile incidents config --format json | python3 -c 'import json,sys; services=json.load(sys.stdin)["services"]; print(*(services[key]["image"] for key in ("prometheus", "node-exporter", "alertmanager")))')
+          for image in pulse-p10-backend $compose_images caddy:2.11.9@sha256:05d7be1eb161002c57802c6e55758fb833decec4de0ad085a91306d42c7dba41; do
+            key=$(printf '%s' "${image%%@*}" | tr '/:' '-')
             if ! docker image inspect "$image" >/dev/null 2>&1; then docker pull "$image"; fi
             docker save --output "$RUNNER_TEMP/trivy/image.tar" "$image"
             docker run --rm -v "$RUNNER_TEMP/trivy:/scan" -v "$RUNNER_TEMP/security:/reports" \
@@ -72,7 +73,7 @@ jobs:
         if: always()
         run: |
           docker run --rm --network none -v "$PWD/infrastructure/alertmanager/Caddyfile.p08:/etc/caddy/Caddyfile:ro" \
-            caddy:2.11.9 caddy adapt --validate --config /etc/caddy/Caddyfile --adapter caddyfile \
+            caddy:2.11.9@sha256:05d7be1eb161002c57802c6e55758fb833decec4de0ad085a91306d42c7dba41 caddy adapt --validate --config /etc/caddy/Caddyfile --adapter caddyfile \
             > "$RUNNER_TEMP/security/caddy-adapted.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

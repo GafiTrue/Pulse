@@ -28,6 +28,8 @@ def test_wal_recovery_retains_registry_incident_diagnosis_and_budget(monkeypatch
 
     with closing(sqlite3.connect(source)) as live:
         assert live.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+        live.execute("CREATE TABLE wal_anchor (id INTEGER PRIMARY KEY)")
+        live.commit()
         targets.register("node-b")
         incidents.ingest([alert])
         rows = incidents.list_incidents(None, None, None, 2, 0)
@@ -44,6 +46,8 @@ def test_wal_recovery_retains_registry_incident_diagnosis_and_budget(monkeypatch
         assert source.with_name(source.name + "-wal").stat().st_size > 0
         snapshot(source, restored)
         snapshot(registry, restored_registry)
+        with closing(sqlite3.connect(restored.as_uri() + "?mode=ro", uri=True)) as copy:
+            assert copy.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
 
     monkeypatch.setenv("PULSE_INCIDENT_DB", str(restored))
     monkeypatch.setenv("PULSE_REGISTRY_DB", str(restored_registry))
