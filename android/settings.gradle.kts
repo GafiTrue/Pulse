@@ -1,8 +1,9 @@
 pluginManagement {
     repositories {
         google()
-        // AGP also resolves release lint tooling through the plugin repositories.
-        maven("https://repo1.maven.org/maven2")
+        // AGP resolves release lint tooling through the plugin repositories as well.
+        maven("https://maven-central.storage-download.googleapis.com/maven2")
+        mavenCentral()
         gradlePluginPortal()
     }
 }
@@ -10,8 +11,9 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // Sonatype's canonical Central endpoint, with the same published coordinates.
-        maven("https://repo1.maven.org/maven2")
+        // Apache-listed Central mirror first to avoid CDN throttling on CI runners.
+        maven("https://maven-central.storage-download.googleapis.com/maven2")
+        mavenCentral()
     }
 }
 rootProject.name = "Pulse"
