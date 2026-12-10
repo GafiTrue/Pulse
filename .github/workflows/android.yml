@@ -115,3 +115,48 @@ jobs:
             android/ci-evidence/
       - if: always()
         run: docker compose -f infrastructure/compose.yaml --profile incidents down
+
+  release-smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17.0.17+10'
+          cache: gradle
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"'
+      - run: bash android/ci/build-cloud-release.sh "$RUNNER_TEMP/unsigned" "$GITHUB_RUN_NUMBER"
+      - name: Verify release signing with a disposable test certificate
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+          export PULSE_KEYSTORE_PASSWORD
+          PULSE_KEYSTORE_PASSWORD=$(openssl rand -hex 24)
+          keytool -genkeypair -storetype PKCS12 -keystore "$scratch/test.p12" -alias pulse-cloud \
+            -keyalg RSA -keysize 2048 -validity 7 -dname 'CN=Pulse CI Disposable' \
+            -storepass:env PULSE_KEYSTORE_PASSWORD
+          export PULSE_CERT_SHA256
+          PULSE_CERT_SHA256=$(keytool -exportcert -alias pulse-cloud -keystore "$scratch/test.p12" \
+            -storepass:env PULSE_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
+          bash android/ci/sign-cloud-release.sh "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed" "$scratch/test.p12"
+      - run: sudo chmod 666 /dev/kvm
+      - name: Test signed release launch and in-place upgrade
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: default
+          script: python3 android/ci/release-smoke.py "$RUNNER_TEMP/signed" "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: pulse-release-smoke-evidence
+          path: |
+            ${{ runner.temp }}/signed/*.txt
+            ${{ runner.temp }}/signed/SHA256SUMS
+            ${{ runner.temp }}/unsigned/build.txt
