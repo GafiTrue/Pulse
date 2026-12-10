@@ -1,3 +1,4 @@
+from base64 import b64encode
 from datetime import datetime, timezone
 
 import anyio
@@ -159,8 +160,7 @@ def mock_provider(monkeypatch, responder):
 
 
 def provider_answer(cause="insufficient_data", evidence="incident"):
-    from base64 import b64encode
-import json
+    import json
     response = {"hypotheses": [{"cause": cause, "uncertainty": "high", "evidence": [evidence]}]}
     return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(response)}}]})
 
@@ -336,8 +336,7 @@ def giga(monkeypatch):
 
 
 def giga_answer(cause="insufficient_data", evidence="incident", finish_reason="stop"):
-    from base64 import b64encode
-import json
+    import json
 
     hypotheses = [{"cause": cause, "uncertainty": "high", "evidence": [evidence]}]
     return httpx.Response(200, json={"choices": [{"finish_reason": finish_reason, "message": {
@@ -347,8 +346,7 @@ import json
 
 @pytest.mark.parametrize("timestamp_scale", [1, 1000])
 def test_gigachat_oauth_reuses_token_and_refreshes_once(giga, monkeypatch, timestamp_scale):
-    from base64 import b64encode
-import json
+    import json
     from uuid import UUID
 
     provider, now = giga
