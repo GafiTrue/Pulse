@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir -p ../backend-evidence
           status=0
-          docker compose --profile test run --build --name "pulse-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" tests \
+          docker compose --profile test run --build -e COVERAGE_FILE=/tmp/.coverage --name "pulse-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" tests \
             --junitxml=/tmp/pytest.xml --cov=app --cov-report=term-missing \
             --cov-report=xml:/tmp/coverage.xml --cov-report=html:/tmp/coverage-html || status=$?
           for report in pytest.xml coverage.xml coverage-html; do
