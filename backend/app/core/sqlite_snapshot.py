@@ -23,9 +23,13 @@ def snapshot(source: Path, destination: Path) -> None:
                 copy.execute("PRAGMA journal_mode=DELETE").fetchone()
                 if copy.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                     raise RuntimeError("SQLite snapshot failed integrity_check")
-        with temporary.open("rb") as data:
+        with temporary.open("rb+") as data:
             os.fsync(data.fileno())
-        os.link(temporary, destination)
+        if os.name == "nt":
+            # Windows rename fails if another process publishes the destination first.
+            temporary.rename(destination)
+        else:
+            os.link(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)
 
