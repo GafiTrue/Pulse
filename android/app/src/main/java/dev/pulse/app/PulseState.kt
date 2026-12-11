@@ -37,6 +37,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     private var request:Job?=null
     private var otherObserver:Job?=null
     private var otherRequest:Job?=null
+    private var automaticOther:Job?=null
     private var sessionActive=startImmediately
     private var otherFreshness:Job?=null
     private var includeOtherWindow=false
@@ -64,7 +65,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
         } else otherRequest?.cancel()
     }
 
-    private fun refreshOtherWindow() {
+    private fun refreshOtherWindow(automaticRefresh:Boolean=false) {
         if(!includeOtherWindow || !sessionActive || otherRequest?.isActive==true) return
         val primary=interval
         val other=if(primary=="1h") "15m" else "1h"
@@ -72,10 +73,11 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
             repository.observe(other).catch { mutable.update { it.copy(secondaryStale=true) } }
                 .collect { if(interval==primary) reconcileOther(it) }
         }
-        otherRequest=viewModelScope.launch {
+        val job=viewModelScope.launch(start=CoroutineStart.LAZY) {
             try {
                 val version=repository.refresh(other)
-                if(interval!=primary) return@launch
+                ensureActive()
+                if(!sessionActive || interval!=primary) return@launch
                 otherConfirmed=version
                 reconcileOther(state.value.secondary)
                 otherFreshness?.cancel()
@@ -89,6 +91,9 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
                 reconcileOther(state.value.secondary)
             }
         }
+        otherRequest=job
+        if(automaticRefresh) automaticOther=job
+        job.start()
     }
 
     suspend fun endSession() {
@@ -96,6 +101,7 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
         generation++
         refreshing=null
         automatic=null
+        automaticOther=null
         confirmed=null
         otherConfirmed=null
         includeOtherWindow=false
@@ -120,11 +126,14 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
     fun autoRefresh() {
         if(!sessionActive || refreshing!=null || !connected()) return
         val before=state.value
-        retry()
+        refreshOtherWindow(automaticRefresh=true)
+        retry(refreshSecondary=false)
         automatic=generation to before
     }
 
     fun stopAutomaticRefresh() {
+        automaticOther?.cancel()
+        automaticOther=null
         val (ticket,before)=automatic ?: return
         automatic=null
         if(refreshing!=ticket || generation!=ticket) return
@@ -132,7 +141,6 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
         refreshing=null
         request?.cancel()
         observer?.cancel()
-        otherRequest?.cancel()
         mutable.update { it.copy(link=before.link,stale=true,issue=before.issue) }
     }
 
@@ -170,7 +178,8 @@ internal class PulseViewModel(private val repository:ServerRepository,private va
             if(ticket!=generation) return@launch
             try {
                 val version=repository.refresh(key)
-                if(ticket!=generation) return@launch
+                ensureActive()
+                if(!sessionActive || ticket!=generation) return@launch
                 confirmed=version
                 reconcile(state.value.snapshot)
                 if(refreshing==ticket) refreshing=null

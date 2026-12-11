@@ -1,4 +1,5 @@
 """Live acceptance on the installed APK and the runner's isolated Compose project."""
+import hashlib
 import json
 import os
 from urllib.request import urlopen
@@ -57,7 +58,18 @@ def updated(tree):
 
 
 def launch():
-    adb("shell","am","start","-W","-n",APP+"/.MainActivity")
+    return adb("shell","am","start","-W","-n",APP+"/.MainActivity").decode()
+
+
+def record_timing(name, value):
+    evidence=Path("android/ci-evidence")
+    evidence.mkdir(parents=True,exist_ok=True)
+    with (evidence/"performance.jsonl").open("a",encoding="utf-8") as stream:
+        stream.write(json.dumps({"measurement":name,"value":value})+"\n")
+
+
+def credentials_digest():
+    return hashlib.sha256(adb("exec-out","run-as",APP,"cat","shared_prefs/api-credentials.xml")).digest()
 
 
 def chart(metric):
@@ -206,8 +218,11 @@ out = Path("screenshots")
 out.mkdir(exist_ok=True)
 adb("shell","wm","size","640x1280")
 adb("shell","wm","density","240")
-launch()
+cold=launch()
+record_timing("cold_launch_am_total_ms",int(re.search(r"TotalTime:\s*(\d+)",cold).group(1)))
+started=time.perf_counter()
 wait(lambda t: label(t,"Online") is not None and label(t,"Infrastructure overview") is not None)
+record_timing("initial_online_wait_ms",round((time.perf_counter()-started)*1000))
 tap("Settings", attribute="content-desc")
 scroll_to("API access")
 tap("API access")
@@ -315,8 +330,10 @@ for _ in range(10):
 else:
     raise RuntimeError("No live utilization measurement")
 (out/"online.png").write_bytes(adb("exec-out","screencap","-p"))
+started=time.perf_counter()
 tap("Servers",last=True)
 wait(lambda t: label(t,"demo-node") is not None and label(t,"Filters and sort") is not None)
+record_timing("dashboard_to_servers_automation_ms",round((time.perf_counter()-started)*1000))
 capture_pair("identity-servers")
 incident_capture("ux-servers")
 tap("Add to favorites",attribute="content-desc")
@@ -416,6 +433,11 @@ scroll_to("Timeline")
 incident_capture("ux-incident-timeline")
 tap("Dashboard",last=True)
 before = updated(wait(lambda t: updated(t) is not None))
+started=time.perf_counter()
+refresh()
+wait(lambda t: label(t,"Online") is not None and updated(t) not in (None,before))
+record_timing("dashboard_manual_refresh_automation_ms",round((time.perf_counter()-started)*1000))
+before=updated(ui())
 before_history=last_room_sample("15m")
 subprocess.run(COMPOSE+["stop","backend"],check=True)
 refresh()
@@ -497,6 +519,29 @@ incident_capture("ux-export-preview-offline")
 adb("shell","input","keyevent","4")
 subprocess.run(COMPOSE+["up","-d","--wait","backend"],check=True)
 print("P08 resolved incident, real Prometheus context, fixture diagnosis and offline cache: PASS")
+if upgrade:=os.environ.get("PULSE_UPGRADE_APK"):
+    saved_layout=local_profile()
+    assert saved_layout["servers"]["demo-node"]["favorite"] and saved_layout["widgets"]
+    last_sample=last_room_sample("15m")
+    assert last_sample is not None
+    encrypted=credentials_digest()
+    before=adb("shell","dumpsys","package",APP).decode()
+    first_install=lambda info: re.search(r"firstInstallTime=(.+)",info).group(1).strip()
+    record_timing("incremental_apk_bytes",Path(upgrade).stat().st_size)
+    mem=adb("shell","dumpsys","meminfo",APP).decode()
+    pss=re.search(r"TOTAL PSS:\s*(\d+)",mem)
+    if pss:
+        record_timing("android_total_pss_kib",int(pss.group(1)))
+    db=adb("shell","run-as",APP,"du","-sk","databases").decode().split()[0]
+    record_timing("room_files_kib",int(db))
+    adb("shell","am","force-stop",APP)
+    adb("install","-r",upgrade)
+    after=adb("shell","dumpsys","package",APP).decode()
+    assert first_install(before)==first_install(after) and "versionCode=2 " in after
+    assert local_profile()==saved_layout and last_room_sample("15m")==last_sample and credentials_digest()==encrypted
+    launch()
+    wait(lambda t: label(t,"Infrastructure overview") is not None)
+    print("E2E-05: in-place debug upgrade preserved Dashboard, favorite, Room and encrypted credentials: PASS")
 adb("shell","cmd","locale","set-app-locales",APP,"--locales","ru-RU")
 adb("shell","am","force-stop",APP)
 launch()

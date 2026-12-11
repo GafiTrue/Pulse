@@ -83,6 +83,45 @@ class PulseViewModelTest {
             assertEquals(Registration.Error(R.string.invalid_target),vm.state.value.registration)
         } finally { vm.viewModelScope.cancel(); runCurrent(); Dispatchers.resetMain() }
     }
+    @Test fun backgroundCancelsSlowAutomaticSecondaryAfterPrimaryCompletes()=runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val primary=MutableStateFlow(Snapshot())
+        val secondary=MutableStateFlow(Snapshot())
+        val starts=mutableListOf<String>()
+        var slow=false
+        var cancelled=0
+        val repo=object:ServerRepository {
+            override fun observe(window:String)=if(window=="15m") primary else secondary
+            override suspend fun refresh(window:String):Long {
+                starts+=window
+                if(window=="1h" && slow) try { delay(5000) } finally {
+                    if(!currentCoroutineContext().isActive) cancelled++
+                } else delay(10)
+                val now=System.currentTimeMillis()
+                (if(window=="15m") primary else secondary).value=Snapshot(updated=now)
+                return now
+            }
+            override suspend fun register(id:String) = Unit
+        }
+        val vm=PulseViewModel(repo,{true})
+        try {
+            vm.secondaryWindow(true)
+            advanceTimeBy(20);runCurrent()
+            slow=true
+            vm.autoRefresh();advanceTimeBy(20);runCurrent()
+            assertEquals(Link.Online,vm.state.value.link)
+            vm.autoRefresh();runCurrent()
+            assertEquals(2,starts.count { it=="1h" })
+            vm.stopAutomaticRefresh();runCurrent()
+            assertEquals(1,cancelled)
+            slow=false
+            vm.autoRefresh();advanceTimeBy(20);runCurrent()
+            assertEquals(3,starts.count { it=="1h" })
+            vm.endSession()
+            assertNull(vm.state.value.secondary.updated)
+        } finally { vm.viewModelScope.cancel();runCurrent();Dispatchers.resetMain() }
+    }
+
     @Test fun automaticRefreshCoalescesAndStopsOnBackground()=runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         lateinit var vm:PulseViewModel

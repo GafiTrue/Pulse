@@ -23,8 +23,30 @@ jobs:
       - run: docker compose --env-file .env.example --profile incidents up --build --wait --wait-timeout 90 backend node-exporter alertmanager
       - name: Verify application sources are readable by the runtime user
         run: docker compose exec -T backend sh -c 'test "$(id -u)" = 65534 && test -r /app/app/main.py'
-      - run: docker compose --profile test run --build --rm tests
+      - name: Test contracts and measure backend module coverage
+        run: |
+          mkdir -p ../backend-evidence
+          status=0
+          docker compose --profile test run --build -e COVERAGE_FILE=/tmp/.coverage --name "pulse-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" tests \
+            --junitxml=/tmp/pytest.xml --cov=app --cov-report=term-missing \
+            --cov-report=xml:/tmp/coverage.xml --cov-report=html:/tmp/coverage-html || status=$?
+          for report in pytest.xml coverage.xml coverage-html; do
+            docker cp "pulse-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}:/tmp/$report" ../backend-evidence/ || status=1
+          done
+          docker rm "pulse-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          exit "$status"
       - run: python3 infrastructure/incident_e2e.py
         working-directory: .
+      - name: Collect safe Compose diagnostics
+        if: always()
+        run: |
+          mkdir -p ../backend-evidence
+          docker compose --profile incidents ps -a > ../backend-evidence/compose-status.txt
+          docker compose --profile incidents logs --no-color --tail=200 backend prometheus node-exporter alertmanager > ../backend-evidence/compose.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pulse-backend-test-evidence
+          path: backend-evidence/
       - if: always()
         run: docker compose --profile test --profile incidents down

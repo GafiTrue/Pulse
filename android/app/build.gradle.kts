@@ -14,8 +14,10 @@ android {
         applicationId = "dev.pulse.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = providers.gradleProperty("pulseVersionCode").orNull?.toInt()?.also {
+            require(it in 1..2_100_000_000)
+        } ?: 1
+        versionName = providers.gradleProperty("pulseVersionName").orNull ?: "0.1"
     }
     buildFeatures { compose = true; buildConfig = true }
     val backend = providers.gradleProperty("pulseBackendUrl").orNull

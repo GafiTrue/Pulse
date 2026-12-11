@@ -12,7 +12,7 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-acc
 
 FROM runtime AS test
 USER root
-RUN pip install --no-cache-dir pytest==8.3.5 httpx==0.28.1
+RUN pip install --no-cache-dir pytest==8.3.5 httpx==0.28.1 pytest-cov==6.1.1 coverage==7.8.0
 COPY tests/ tests/
 RUN chmod -R a+rX tests/
 USER 65534:65534
