@@ -12,8 +12,12 @@ class ApiCredentialsTest {
         val origin="https://example.invalid/"+UUID.randomUUID()
         val value=UUID.randomUUID().toString()
         val original=ApiCredentials(ctx,origin)
+        val diagnosis=ApiCredentials(ctx,origin,slot="diagnosis")
+        val diagnosisToken=UUID.randomUUID().toString()
         try {
             original.save(value)
+            diagnosis.save(diagnosisToken)
+            assertEquals(diagnosisToken,ApiCredentials(ctx,origin,slot="diagnosis").read())
             val key=UUID.nameUUIDFromBytes(origin.toByteArray()).toString()
             val ciphertext=ctx.getSharedPreferences("api-credentials",Context.MODE_PRIVATE).getString(key,null)
             assertNotNull(ciphertext)
@@ -23,6 +27,10 @@ class ApiCredentialsTest {
             assertNull(ApiCredentials(ctx,"https://other.invalid").read())
             reopened.save(null)
             assertNull(original.read())
-        } finally { original.save(null) }
+            assertEquals(diagnosisToken,diagnosis.read())
+        } finally {
+            original.save(null)
+            diagnosis.save(null)
+        }
     }
 }

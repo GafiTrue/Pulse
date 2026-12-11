@@ -1,0 +1,4 @@
+services:
+  backend:
+    environment:
+      PULSE_REQUIRE_AUTH: "1"

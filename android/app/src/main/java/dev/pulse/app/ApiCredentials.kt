@@ -10,9 +10,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class ApiCredentials(context:Context, origin:String) {
+internal class ApiCredentials(context:Context, origin:String, slot:String="api") {
     private val prefs=context.getSharedPreferences("api-credentials",Context.MODE_PRIVATE)
-    private val id=java.util.UUID.nameUUIDFromBytes(origin.toByteArray()).toString()
+    private val id=java.util.UUID.nameUUIDFromBytes((if(slot=="api") origin else "$slot:$origin").toByteArray()).toString()
     private val alias="pulse-api-$id"
 
     private fun key(create:Boolean):SecretKey? {

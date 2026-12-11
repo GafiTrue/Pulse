@@ -22,7 +22,7 @@ test -n "$PROJECT"
 test "$(printf '%s\n' "$PROJECT" | wc -l)" -eq 1
 read -r -p "Проверенный полный SHA P07: " P07_SHA
 [[ "$P07_SHA" =~ ^[0-9a-f]{40}$ ]]
-umask 077
+umask 022
 STATE="$HOME/.config/pulse/p07"
 install -d -m 700 "$STATE"
 test ! -e "$STATE/previous-sha"
@@ -36,14 +36,14 @@ cmp -s compose.override.yaml "$STATE/compose.override.before.yaml"
 
 # Значения генерируются в файл. Ключ регистрации не создаётся по умолчанию.
 test ! -e "$STATE/secrets.env"
-{
+( umask 077; {
   printf 'PULSE_REQUIRE_AUTH=1\n'
   for key in PULSE_READ_TOKEN PULSE_ACK_TOKEN PULSE_WEBHOOK_TOKEN; do
     printf '%s=' "$key"
     openssl rand -hex 32
   done
   printf 'PULSE_REGISTER_TOKEN=\n'
-} > "$STATE/secrets.env"
+} > "$STATE/secrets.env" )
 
 env_args=()
 [[ ! -f .env ]] || env_args+=(--env-file .env)

@@ -2,7 +2,7 @@
 import os
 import sqlite3
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from app.schemas.models import Incident
@@ -64,3 +64,13 @@ def incident(id, acknowledge=False):
         row = db.execute("SELECT * FROM incidents WHERE id=?", (str(id),)).fetchone()
         return model(row) if row else None
 
+
+def related(incident):
+
+    lower = timestamp(incident.starts_at - timedelta(minutes=15))
+    upper = timestamp(incident.starts_at + timedelta(minutes=15))
+    with database() as db:
+        return [model(row) for row in db.execute(
+            """SELECT * FROM incidents WHERE server_id=? AND id<>? AND starts_at BETWEEN ? AND ?
+               ORDER BY starts_at DESC, id DESC LIMIT 21""",
+            (incident.server_id, str(incident.id), lower, upper))]

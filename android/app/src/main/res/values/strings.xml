@@ -104,4 +104,27 @@
     <string name="api_save_error">Could not save token securely</string>
     <string name="api_rejected">Access denied. Check your token.</string>
     <string name="inc_partial">Limited history · newest 100 incidents</string>
+    <string name="diagnosis_title">AI Diagnostics</string>
+    <string name="diagnosis_select">Select incident</string>
+    <string name="diagnosis_pick">Choose an incident to see its diagnosis.</string>
+    <string name="diagnosis_run">Analyze with AI</string>
+    <string name="diagnosis_retry">Analyze again</string>
+    <string name="diagnosis_cached">Saved diagnosis · refresh unavailable</string>
+    <string name="diagnosis_error">Diagnosis unavailable</string>
+    <string name="diagnosis_fixture">Demo result · fixture</string>
+    <string name="diagnosis_live">Live analysis</string>
+    <string name="diagnosis_low">low</string>
+    <string name="diagnosis_medium">medium</string>
+    <string name="diagnosis_high">high</string>
+    <string name="diagnosis_uncertainty">Uncertainty: %1$s</string>
+    <string name="diagnosis_checks">Recommended checks</string>
+    <string name="diagnosis_limits">Limitations</string>
+    <string name="diagnosis_commands">Manual commands</string>
+    <string name="diagnosis_access">Diagnosis access</string>
+    <string name="diagnosis_complete">Complete telemetry</string>
+    <string name="diagnosis_partial">Partial telemetry</string>
+    <string name="diagnosis_no_history">No historical measurements</string>
+    <string name="diagnosis_unavailable">Prometheus unavailable</string>
+    <string name="diagnosis_unknown_coverage">Telemetry coverage unavailable</string>
+    <string name="diagnosis_hypotheses">Hypotheses to verify</string>
 </resources>
