@@ -64,3 +64,21 @@ connectedDebugAndroidTest на API 33: шесть целей, измеренны
 Тесты JVM проверяют перемещение по пустым позициям, обе границы, шкалу длительности, локализованные единицы, последнее доступное измерение, границы 15m и 1h, некорректные и повторные временные метки, а также долю UP и покрытие. Backend отдельно проверяет, что переданная правая граница совпадает с последней позицией всех шести рядов.
 
 Сценарий API 33 сравнивает выбранную точку Availability и время синхронизации на экране с записью из базы Room установленного приложения. Проверяются оба интервала, сохранение активной метрики при смене окна и совпадение кешированной истории до отключения backend и после перезапуска. Журналы актуальных запусков привязаны к SHA в PR #18.
+
+## P07 — 01.12.2026
+
+Локально в Docker Engine 29.5.3 запущены backend, Prometheus, Node Exporter и Alertmanager v0.31.1 в проекте pulse-p07. amtool check-config, promtool check config (10 правил) и promtool test rules успешны. docker compose -p pulse-p07 --profile test --profile incidents run --build --rm tests: 39 passed; одно предупреждение Starlette TestClient об устаревшем API AnyIO.
+
+Реальная проверка backend: остановка node-exporter, получение critical TargetDown, защищённый POST ack, restart backend, проверка сохранённого ack, восстановление node-exporter. В API остался один инцидент с тем же ID, статусом resolved и сохранённым подтверждением. Проверка выполнена локально. Для облачной установки и отката см. docs/p07-cloud.md. Yandex Cloud в рамках этой задачи не обновлялся.
+
+Для кода c3b49b3 [Backend CI](https://github.com/GafiTrue/Pulse/actions/runs/46589578593) повторил 39 тестов и живой сценарий TargetDown с перезапуском backend. [Android CI](https://github.com/GafiTrue/Pulse/actions/runs/46589578310) выполнил testDebugUnitTest, assembleDebug, два инструментальных теста Room и сценарий на API 33. Эмулятор получил critical TargetDown от реального стенда, подтвердил его через UI, сохранил запись после остановки backend и перезапуска приложения, затем показал тот же ID как resolved после восстановления экспортера. Пройдены прежние проверки P05/P06 с шагами offline, Pull-to-Refresh и выбором временного окна.
+
+Первый запуск Android выявил ошибку привязки onRefresh, второй остановился на неоднозначном селекторе Acknowledge. После исправлений повторный запуск прошёл. В логах эмулятора остались предупреждения графического драйвера. Ручная приёмка P07 на телефоне и облачный E2E не проводились.
+
+[Active](screenshots/p07/p07-active.png) · [Details](screenshots/p07/p07-details.png) · [Acknowledged](screenshots/p07/p07-acknowledged.png) · [Offline](screenshots/p07/p07-offline.png) · [Resolved](screenshots/p07/p07-resolved.png) · [Cloud debug APK](https://github.com/GafiTrue/Pulse/actions/runs/46589578310/artifacts/15459217255).
+
+### P07 после технического ревью — 01.12.2026
+
+На отдельном локальном Compose-стенде Pulse передал токены через защищённый временный env-файл и проверил конфигурацию Caddy 2.11.9. Через TLS localhost /health, /v1/servers, метрики demo-node и /v1/incidents вернули 401 без токена и 200 с токеном чтения. Регистрация с токеном чтения вернула 403. Внешний POST webhook и внутренний health через Caddy вернули 404. Секреты в журнал не выводились. Локальный TLS использовал тестовый сертификат Caddy. Операции на VM не выполнялись.
+
+В CI сценарий использует тот же реальный Docker Compose и эмулятор API 33. Тесты охватывают роли, лимит истории и заголовок полноты, передачу токена Retrofit, ошибку 503, сохранение времени и метаданных в Room и повторное открытие Android Keystore. Ссылки зелёных запусков для принятого SHA фиксируются в PR #20.

@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.schemas.models import (
-    DiagnosticResponse, Health, Incident, IncidentStatus, MetricsResponse,
+    DiagnosticResponse, Health, MetricsResponse,
     Server, ServerInput, TargetId, Window,
 )
 
@@ -30,6 +30,7 @@ def unavailable():
 
 
 @router.get("/health", response_model=Health)
+@router.get("/internal/health", response_model=Health, include_in_schema=False)
 def health():
     return Health(status="ok")
 
@@ -51,16 +52,6 @@ def add_server(server: ServerInput, allowed=Depends(targets), prom=Depends(clien
 def metrics(id: TargetId, window: Window = "15m", allowed=Depends(targets), prom=Depends(client)):
     require_target(id, registered(allowed))
     return prom.metrics(id, window)
-
-
-@router.get("/v1/incidents", response_model=list[Incident])
-def incidents(status: IncidentStatus | None = None):
-    unavailable()
-
-
-@router.post("/v1/incidents/{id}/ack", response_model=Incident)
-def acknowledge(id: UUID):
-    unavailable()
 
 
 @router.post("/v1/incidents/{id}/diagnosis", response_model=DiagnosticResponse)

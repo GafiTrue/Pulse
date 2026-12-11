@@ -35,7 +35,7 @@ def test_identifiers_and_status():
 def test_resolved_incident_requires_time():
     with pytest.raises(ValidationError):
         Incident(id=uuid4(), server_id="demo", status="resolved", severity="critical",
-                 started_at=point()["timestamp"])
+                 fingerprint="0123456789abcdef", alert_name="TargetDown", summary="", description="", starts_at=point()["timestamp"])
 
 
 def test_hypothesis_requires_evidence():
