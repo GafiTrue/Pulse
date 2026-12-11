@@ -86,9 +86,12 @@ def test_one_query_for_all_series_when_target_down(monkeypatch):
                "values": [[params["end"], "0"]]}
         return {"status": "success", "data": {"resultType": "matrix", "result": [row]}}
     monkeypatch.setattr(prom.Prometheus, "fetch", down)
-    rows = client().metrics("a", "1h").series
+    response = client().metrics("a", "1h")
+    rows = response.series
     assert calls == ["query_range"]
     assert all(len(row.points) == 121 for row in rows)
+    assert all(row.points[-1].timestamp == response.window_end for row in rows)
+    assert all((response.window_end - row.points[0].timestamp).total_seconds() == 3600 for row in rows)
     assert rows[-1].points[-1].value == 0
     assert all(p.value is None for row in rows[:-1] for p in row.points)
 
