@@ -20,7 +20,7 @@ MainActivity размещает Compose, подписки на lifecycle упр�
 
 Повторный расчёт участков Compose, которые прочитали изменившееся состояние. Вызов сети остаётся в Repository, чтобы рисование не запускало HTTP.
 
-[DashboardFrame.kt](../android/app/src/main/java/dev/pulse/app/DashboardFrame.kt) · Dashboard.
+[DashboardFrame.kt](../android/app/src/main/java/dev/pulse/app/DashboardFrame.kt) · PulseHealthSummary.
 
 ### 4. Как ViewModel переживает поворот?
 
@@ -74,13 +74,13 @@ Repository проверяет DTO, получает набор и записыв
 
 Транспорт, TLS, проверка сертификата и время выполнения вызова. Для анализа используется более длинный дедлайн.
 
-[PulseApi.kt](../android/app/src/main/java/dev/pulse/app/PulseApi.kt) · клиенты API.
+[PulseApi.kt](../android/app/src/main/java/dev/pulse/app/PulseApi.kt) · api.
 
 ### 13. Какие данные хранит Keystore?
 
 Криптографический ключ для AES-GCM. Два значения токенов хранятся как независимый ciphertext.
 
-[ApiCredentials.kt](../android/app/src/main/java/dev/pulse/app/ApiCredentials.kt) · шифрование credentials.
+[ApiCredentials.kt](../android/app/src/main/java/dev/pulse/app/ApiCredentials.kt) · key и save.
 
 ### 14. Какие permissions нужны?
 
@@ -222,7 +222,7 @@ Prometheus делает scrape по file_sd-конфигурации, exporter �
 
 Выражение вычисляется заранее и сохраняет ряд с единым названием для запроса API.
 
-[rules.yml](../infrastructure/prometheus/rules.yml) · pulse:cpu_percent и другие записи.
+[rules.yml](../infrastructure/prometheus/rules.yml) · pulse:cpu и другие recording rules.
 
 ### 37. Как сравнивать instant и range?
 
