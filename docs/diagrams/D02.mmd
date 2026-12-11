@@ -1,0 +1,9 @@
+flowchart LR
+A[Android] --> C[Caddy]
+C --> F[FastAPI]
+F --> S[(SQLite)]
+F --> P[Prometheus]
+P -->|scrape| N[Node Exporter]
+P --> M[Alertmanager]
+M -->|internal webhook| F
+F --> G[GigaChat]

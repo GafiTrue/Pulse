@@ -1,16 +1,18 @@
-# Ручная приёмка (план, ещё не выполнена)
+# Матрица приёмки Pulse A01–A10
 
-| ID | Действие | Ожидаемый результат |
-|---|---|---|
-| A01 | Чистый клон; запустить backend/monitoring; собрать APK и запустить эмулятор | Dashboard загружает реальные targets, метрики и время обновления |
-| A02 | Выбрать разрешённый сервер, открыть график 15m | Правильные единицы, пропуски не заменены нулями |
-| A03 | Создать контролируемую нагрузку вне приложения на тестовом стенде | Инцидент появляется после настроенного порога и интервала |
-| A04 | Открыть инцидент, запросить диагноз | Структурированные гипотезы, факты, проверки, подпись live/fixture |
-| A05 | Отключить сеть, перезапустить приложение | Последний успешный снимок сохраняется, показано время и offline |
-| A06 | Восстановить сеть, нажать retry | Свежие данные и новый timestamp |
-| A07 | Вызвать timeout/невалидный ответ LLM | Ошибка с повтором, экран не падает, кеш не теряется |
-| A08 | Ввести неизвестный target id | Отклонён без исходящего запроса к произвольному адресу |
-| A09 | Устранить нагрузку, дождаться resolved | Инцидент переходит в историю без дублей |
-| A10 | Запустить unit test порога, изменить граничное правило и повторить | Проверяемое изменение поведения, тест фиксирует границу |
+Проверенная база кода — `df04377391ddfa987bc36a5debef308cc57d9c90`. CI запускается из чистого checkout. Сводная ручная приёмка P08.6 зафиксирована со слов владельца в [журнале тестов](../demo/test-summary.md). Ручные шаги здесь отмечены только там, где есть подтверждение. Человеческое ревью стека ожидается.
 
-В demo/test-summary.md записать фактическую дату, команды, среду, коммит, результаты и ограничения. Скриншоты A02, A04, A05 положить в demo/screenshots. Никаких фиктивных результатов.
+| ID | Требование | Реализация | Исходник | Тест | CI | Снимок | Ручная приёмка | Статус и ограничение |
+|---|---|---|---|---|---|---|---|---|
+| A01 | Чистый клон, мониторинг, APK и реальные метрики | Compose + Repository + Room | [Код](../infrastructure/compose.yaml) | Android emulator E2E | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316865) | [PNG](../demo/screenshots/final/dashboard-light.png) | P08.6 владелец подтвердил общий сценарий; точный чеклист clean clone на телефоне не зафиксирован | Implemented, Automatically tested; ручная точная проверка ожидается |
+| A02 | Сервер и график 15m, единицы и пропуски | Шесть рядов на сетке 30 с, точный nullable Double | [Код](../backend/app/services/prometheus.py) | Unit, chart navigation, emulated metrics | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316865) | [PNG](../demo/screenshots/final/metrics.png) | Графики подтверждены владельцем P08.6; точные измерения A02 отдельно не зафиксированы | Implemented, Automatically tested |
+| A03 | Контролируемая нагрузка на тестовом стенде вызывает инцидент после порога | Recording и alert rules | [Код](../infrastructure/prometheus/rules.yml) | promtool, отдельно живой TargetDown | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316961) | [PNG](../demo/screenshots/final/incidents.png) | Физическая нагрузка CPU/RAM/Disk в рамках A03 не подтверждена | Implemented, Automatically tested для правил; ручная нагрузка Not verified |
+| A04 | Диагноз с гипотезами, фактами, проверками и маркировкой | Context Builder и валидация | [Код](../backend/app/services/diagnostics.py) | Mock GigaChat и fixture E2E | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316865) | [PNG](../demo/screenshots/final/ai.png) | Live подтверждён владельцем на P08.6 | Implemented, Automatically tested, Manually accepted ранее |
+| A05 | Отключить сеть и перезапустить, кеш и timestamp остаются | Транзакции Room | [Код](../android/app/src/main/java/dev/pulse/app/PulseDatabase.kt) | Offline process restart | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316865) | [PNG](../demo/screenshots/final/offline.png) | Offline подтверждён владельцем P08.6 | Implemented, Automatically tested, Manually accepted ранее |
+| A06 | Вернуть сеть и повторить, получить свежие данные | Refresh и Room commit | [Код](../android/app/src/main/java/dev/pulse/app/ServerRepository.kt) | Recovery E2E | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316865) | [PNG](../demo/screenshots/final/dashboard-light.png) | Точная последовательность A06 на физическом устройстве не задокументирована | Implemented, Automatically tested |
+| A07 | Timeout или невалидный LLM, повтор без падения и потери кеша | Ограниченный дедлайн и сохранение успеха | [Код](../backend/app/api/diagnostics.py) | Mock provider error, deadline, persistence | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316961) | — | Ручной timeout Live не проводился для P11 | Implemented, Automatically tested |
+| A08 | Отказ неизвестного target_id без произвольного outbound URL | Операторская allowlist | [Код](../backend/app/repositories/targets.py) | Контракт, schema и allowlist | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316961) | — | Ручной ввод отдельно не подтверждён | Implemented, Automatically tested |
+| A09 | Устранение нагрузки, resolved без дублей | Исходный UUID, terminal resolved | [Код](../backend/app/repositories/incidents.py) | Живой TargetDown restore и promtool | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316961) | [PNG](../demo/screenshots/final/incidents.png) | Ручная нагрузка ресурса отдельно не подтверждена | Implemented, Automatically tested на TargetDown |
+| A10 | Изменить граничное правило и повторить test | Проверка порога в promtool | [Код](../infrastructure/prometheus/rules-test.yml) | Baseline в CI | [CI](https://github.com/GafiTrue/Pulse/actions/runs/48631316961) | — | Учебная правка на экзамене ожидается | Automatically tested baseline; изменение Not verified |
+
+История, среда и команды приведены в [отчёте тестов](../demo/test-summary.md).

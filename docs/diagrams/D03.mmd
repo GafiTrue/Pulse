@@ -1,0 +1,8 @@
+flowchart LR
+U[Compose] --> V[ViewModel]
+V --> R[Repository]
+R --> N[Retrofit и OkHttp]
+N --> K[Keystore]
+R --> D[(Room)]
+D --> F[Flow и StateFlow]
+F --> U

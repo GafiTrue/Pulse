@@ -1,0 +1,14 @@
+sequenceDiagram
+actor U as Пользователь
+participant A as Android
+participant F as FastAPI
+participant P as Prometheus
+participant R as Room
+U->>A: Открывает Dashboard
+A->>F: Servers и метрики окна
+F->>P: query_range
+P-->>F: Ряды
+F-->>A: Проверенный снимок
+A->>R: Атомарная запись
+R-->>A: Подтверждённый Flow
+A-->>U: Данные и время синхронизации

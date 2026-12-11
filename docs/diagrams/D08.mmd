@@ -1,0 +1,12 @@
+sequenceDiagram
+participant A as Android
+participant D as Room
+participant F as FastAPI
+D-->>A: Последний снимок
+A-xF: Сетевой сбой
+A->>A: Offline / Stale Data и отметка времени
+A->>D: Прежняя запись доступна после перезапуска
+A->>F: Retry после восстановления
+F-->>A: Новый снимок
+A->>D: Транзакционная замена
+D-->>A: Online после подтверждения

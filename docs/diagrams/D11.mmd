@@ -1,0 +1,11 @@
+flowchart LR
+subgraph Phone[Android]
+K[Keystore] --> A[Pulse]
+end
+subgraph Host[Выделенный стенд]
+C[Caddy и allowlist] --> F[Ролевой API]
+M[Alertmanager] -->|Отдельный секрет| F
+F --> S[(SQLite)]
+end
+A -->|TLS и bearer| C
+F -->|TLS и ограниченные наблюдения| G[Внешний GigaChat]

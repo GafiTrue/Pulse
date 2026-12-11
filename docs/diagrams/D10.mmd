@@ -1,0 +1,11 @@
+flowchart LR
+A[Физический Android] -->|HTTPS через интернет| C
+subgraph VM[Yandex Cloud VM]
+C[Caddy на хосте] -->|127.0.0.1:8000| F
+subgraph Compose
+F[FastAPI] --> P[Prometheus] --> N[Node Exporter]
+P --> M[Alertmanager] --> F
+F --> V[(registry-data)]
+P --> T[(prometheus-data)]
+end
+end

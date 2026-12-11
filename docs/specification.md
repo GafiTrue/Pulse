@@ -14,8 +14,8 @@
 ## Дополнительно (только после MVP)
 Push, полноценная многопользовательская авторизация, Loki, пользовательские пороги, измерение производительности. Для доступного извне backend аутентификация обязательна; без неё демо только в изолированной локальной среде. Обучение и симулятор исключены.
 
-## API (проект контракта)
-GET /health; GET /v1/servers; POST /v1/servers (allowlisted target id); GET /v1/servers/{id}/metrics?window=15m|1h; GET /v1/incidents?status=active|resolved; POST /v1/incidents/{id}/ack; POST /v1/incidents/{id}/diagnosis. Все временные метки UTC ISO 8601. Ошибки: code, message, request_id. Диагноз: mode, generated_at, hypotheses[{summary,evidence[],uncertainty}], checks[], limitations[]. Метрики: timestamp, value (nullable), unit. API контракт уточнить OpenAPI и тестами.
+## API
+GET /health; GET /v1/servers; POST /v1/servers (allowlisted target id); GET /v1/servers/{id}/metrics?window=15m|1h; GET /v1/incidents?status=active|resolved; POST /v1/incidents/{id}/ack; POST /v1/incidents/{id}/diagnosis. Все временные метки UTC ISO 8601. Ошибки: code, message, request_id. Диагноз: mode, generated_at, hypotheses[{summary,evidence[],uncertainty}], checks[], limitations[]. Метрики: timestamp, value (nullable), unit. Актуальные схемы, роли и примеры приведены в [контракте API](api.md).
 
 ## Критерии готовности
 Основной сценарий на эмуляторе с реальным Prometheus, обработка offline и AI timeout, чистая сборка, автоматические проверки ключевого правила, ручная приёмка, доказательства тестов, отсутствие секретов. Плановый экзамен 21–23 декабря; готовность к 20 декабря.
