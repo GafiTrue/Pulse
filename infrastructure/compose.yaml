@@ -3,6 +3,8 @@ services:
     build:
       context: ../backend
       target: runtime
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     environment:
       PULSE_WEBHOOK_TOKEN: ${PULSE_WEBHOOK_TOKEN:-}
       PULSE_REQUIRE_AUTH: ${PULSE_REQUIRE_AUTH:-0}
@@ -48,7 +50,7 @@ services:
       backend:
         condition: service_healthy
   prometheus:
-    image: prom/prometheus:v3.5.0
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     volumes:
       - ./prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus
@@ -58,7 +60,7 @@ services:
       timeout: 3s
       retries: 12
   node-exporter:
-    image: prom/node-exporter:v1.9.1
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     command:
       - --collector.filesystem.fs-types-exclude=^(proc|sysfs|tmpfs|devtmpfs|cgroup2?)$
     healthcheck:
@@ -69,7 +71,7 @@ services:
 
   alertmanager:
     profiles: [incidents]
-    image: prom/alertmanager:v0.31.1
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     restart: unless-stopped
     volumes:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro

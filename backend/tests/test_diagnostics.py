@@ -1,3 +1,4 @@
+from base64 import b64encode
 from datetime import datetime, timezone
 
 import anyio
@@ -134,7 +135,10 @@ def pipeline(tmp_path, monkeypatch):
     operator = {"Authorization": "Bearer " + HOOK + "operator"}
     client = TestClient(app)
     alert = dict(status="firing", fingerprint="0000000000000001",
-                 startsAt="2026-11-29T12:00:00Z", annotations={}, labels={
+                 startsAt="2026-11-29T12:00:00Z", annotations={
+                     "summary": "fixture-annotation-only summary",
+                     "description": "fixture-annotation-only description",
+                 }, labels={
                      "alertname": "TargetDown", "target_id": "demo-node", "severity": "critical"})
     assert client.post("/internal/alertmanager", json={"alerts": [alert]},
                        headers={"Authorization": "Bearer " + HOOK}).status_code == 204
@@ -174,6 +178,9 @@ def test_mock_live_pipeline_permissions_and_preserves_result(pipeline, monkeypat
     async def respond(request):
         assert request.url.path == "/v1/chat/completions"
         assert b"related_truncated" in request.content and b"no_history" in request.content
+        assert b"fixture-annotation-only" not in request.content
+        assert b"demo-node" not in request.content
+        assert b"mock-key" not in request.content
         calls.append(request)
         await anyio.sleep(0.15)
         if len(calls) == 2:
@@ -306,7 +313,7 @@ def test_daily_budget_survives_backend_process_restart(pipeline, monkeypatch):
     assert restarted.stdout.strip() == "diagnosis_daily_limit"
 
 
-GIGA_FIXTURE_KEY = "cHVsc2U6Zml4dHVyZQ=="
+GIGA_FIXTURE_KEY = b64encode(b"pulse:fixture").decode("ascii")
 
 
 @pytest.fixture
