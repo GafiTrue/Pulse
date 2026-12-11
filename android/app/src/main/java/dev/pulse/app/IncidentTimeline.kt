@@ -28,15 +28,21 @@ internal fun incidentEvents(incident:IncidentRow,diagnosis:DiagnosisDto?):List<T
 @Composable internal fun IncidentTimeline(row:IncidentRow,diagnosis:DiagnosisDto?,export:()->Unit) {
     val clock=DateFormat.getDateTimeInstance()
     val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    Panel {
+    Section {
         Text(stringResource(R.string.ux_timeline),style=Title)
-        incidentEvents(row,diagnosis).forEach { event ->
-            Row(Modifier.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
-                horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(10.dp).background(if(event.title==R.string.ux_alert_resolved) Green else Accent,CircleShape))
-                Column {
+        val events=incidentEvents(row,diagnosis)
+        events.forEachIndexed { index,event ->
+            Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.width(16.dp).fillMaxHeight()) {
+                    if(index>0) Box(Modifier.align(Alignment.TopCenter).width(1.dp).fillMaxHeight(.24f).background(Edge))
+                    if(index<events.lastIndex) Box(Modifier.align(Alignment.BottomCenter).width(1.dp).fillMaxHeight(.76f).background(Edge))
+                    Box(Modifier.align(Alignment.TopCenter).padding(top=9.dp).size(10.dp)
+                        .background(if(event.title==R.string.ux_alert_resolved) Green else Accent,CircleShape))
+                }
+                Column(Modifier.padding(vertical=6.dp)) {
                     Text(stringResource(event.title),style=MaterialTheme.typography.titleSmall)
-                    Text(clock.format(Date(event.stamp))+" · "+event.source,color=Muted)
+                    Text(clock.format(Date(event.stamp)),style=TechnicalLabel,color=Muted)
+                    Text(event.source,style=MaterialTheme.typography.labelSmall,color=Muted)
                 }
             }
         }

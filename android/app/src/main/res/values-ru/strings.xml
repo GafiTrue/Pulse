@@ -255,4 +255,18 @@
     <string name="ux_at_analysis">Инцидент на момент анализа</string>
     <string name="ux_current_incident">Последнее известное состояние инцидента</string>
     <string name="ux_incident_unavailable">Текущее состояние недоступно в кеше инцидентов</string>
+    <string name="dashboard_health_ok">Все серверы доступны</string>
+    <string name="dashboard_health_degraded">Есть недоступные серверы</string>
+    <string name="dashboard_health_unknown">Статус части серверов неизвестен</string>
+    <string name="dashboard_unavailable">Серверы недоступны</string>
+    <string name="dashboard_available_servers">Серверов доступно</string>
+    <string name="dashboard_incidents_stale">Данные об инцидентах устарели</string>
+    <string name="dashboard_widget_details">Сведения о виджете</string>
+    <string name="dashboard_ai_insights">Выводы ИИ</string>
+    <string name="dashboard_layout">Макет</string>
+    <string name="ux_preview">Предпросмотр</string>
+    <string name="identity_about">О приложении</string>
+    <string name="identity_last_known">Последнее известное состояние инфраструктуры</string>
+    <string name="polish_server_filters">Фильтры и сортировка</string>
+    <string name="polish_report_title">Отчёт о диагностике инцидента</string>
 </resources>

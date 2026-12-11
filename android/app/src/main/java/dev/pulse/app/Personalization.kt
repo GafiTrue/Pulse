@@ -52,7 +52,7 @@ import java.util.UUID
     Default(R.string.ux_default), Minimal(R.string.ux_minimal), Performance(R.string.ux_performance),
     Availability(R.string.availability), IncidentResponse(R.string.ux_incident_response), Custom(R.string.ux_custom);
 
-    fun widgets():List<Widget> {
+    fun widgets(legacyDefault:Boolean=false):List<Widget> {
         val overview=Widget("overview",WidgetType.Overview)
         val cpu=Widget("cpu",WidgetType.CPU,WidgetStyle.Gauge,false)
         val ram=Widget("ram",WidgetType.RAM,WidgetStyle.Gauge,false)
@@ -64,7 +64,12 @@ import java.util.UUID
         val active=Widget("active",WidgetType.Active)
         val favorites=Widget("favorites",WidgetType.Favorites)
         return when(this) {
-            Default -> listOf(overview,cpu,ram,disk,Widget("up",WidgetType.Uptime,WidgetStyle.Uptime,false),chart,recent,ai)
+            Default -> if (legacyDefault) {
+                listOf(overview,cpu,ram,disk,Widget("up",WidgetType.Uptime,WidgetStyle.Uptime,false),chart,recent,ai)
+            } else {
+                listOf(overview,chart,ram,disk,Widget("network",WidgetType.Network,WidgetStyle.Sparkline,false),
+                    Widget("up",WidgetType.Uptime,WidgetStyle.Uptime,false),history,ai,recent)
+            }
             Minimal -> listOf(overview,recent)
             Performance -> listOf(overview,cpu,ram,disk,Widget("network",WidgetType.Network,WidgetStyle.Network,false),chart)
             Availability -> listOf(overview,history,favorites)
@@ -90,15 +95,24 @@ internal fun List<Widget>.moveWidget(id:String, target:Int):List<Widget> {
     return toMutableList().apply { add(target,removeAt(from)) }
 }
 
+private val profileJson = kotlinx.serialization.json.Json(json) { encodeDefaults = true }
+
+internal fun readProfile(body: String): UxProfile {
+    val stored = profileJson.parseToJsonElement(body) as kotlinx.serialization.json.JsonObject
+    val profile = profileJson.decodeFromJsonElement(UxProfile.serializer(), stored)
+    // Old profiles omitted the layout when it matched the original default.
+    return if ("widgets" in stored) profile else profile.copy(widgets = Preset.Default.widgets(legacyDefault = true))
+}
+
 @Entity internal data class ProfileRow(@PrimaryKey val id:Int=1,val body:String)
 @Dao internal interface ProfileDao {
     @Query("SELECT * FROM ProfileRow WHERE id=1") fun observe():Flow<ProfileRow?>
     @Query("SELECT * FROM ProfileRow WHERE id=1") suspend fun read():ProfileRow?
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun write(row:ProfileRow)
     @Transaction suspend fun update(defaults:UxProfile, change:(UxProfile)->UxProfile) {
-        val profile=read()?.body?.let { json.decodeFromString<UxProfile>(it) } ?: defaults
+        val profile=read()?.body?.let { readProfile(it) } ?: defaults
         require(profile.version==1)
-        write(ProfileRow(body=json.encodeToString(UxProfile.serializer(),change(profile))))
+        write(ProfileRow(body=profileJson.encodeToString(UxProfile.serializer(),change(profile))))
     }
 }
 @Database(entities=[ProfileRow::class],version=1,exportSchema=false)
@@ -108,7 +122,7 @@ internal class PersonalizationViewModel(private val dao:ProfileDao,private val d
     private val failed=MutableStateFlow(false)
     val error=failed.asStateFlow()
     val profile=dao.observe().map { row -> row?.body?.let { data ->
-        json.decodeFromString<UxProfile>(data).also { require(it.version==1) }
+        readProfile(data).also { require(it.version==1) }
     } ?: defaults }
         .catch { failed.value=true }.stateIn(viewModelScope,SharingStarted.Eagerly,defaults)
     fun save(change:(UxProfile)->UxProfile,complete:(Boolean)->Unit={}) {

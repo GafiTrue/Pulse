@@ -1,5 +1,11 @@
 package dev.pulse.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +25,23 @@ import java.util.Date
     "warning" -> R.string.inc_warning
     else -> R.string.inc_info
 })
+@Composable private fun IncidentMarker(row:IncidentRow) {
+    val color=when {
+        row.status=="resolved" -> Green
+        row.severity=="critical" -> Red
+        row.severity=="warning" -> Warning
+        else -> Accent
+    }
+    Row(
+        Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha=.12f))
+            .padding(horizontal=8.dp,vertical=4.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)
+    ) {
+        Box(Modifier.size(7.dp).background(color,CircleShape))
+        Text(row.severityLabel()+" · "+row.statusLabel(),style=MaterialTheme.typography.labelMedium,color=color)
+    }
+}
+
 @Composable private fun IncidentRow.statusLabel()=stringResource(if(status=="active") R.string.inc_active else R.string.inc_resolved)
 
 @Composable internal fun IncidentStatus(state:IncidentState) {
@@ -36,7 +59,7 @@ import java.util.Date
 @Composable internal fun IncidentDashboard(state:IncidentState, open:()->Unit) {
     val active=state.rows.filter { it.status=="active" }
     val top=active.minByOrNull { listOf("critical","warning","info").indexOf(it.severity) }
-    Panel(Modifier.clickable(onClick=open),if(top?.severity=="critical") Red else Violet) {
+    DashboardCard(Modifier.clickable(onClick = open)) {
         Text(stringResource(R.string.incidents),style=Title)
         IncidentStatus(state)
         if(state.synced) Text(stringResource(R.string.inc_active_count,active.size),color=Muted)
@@ -91,9 +114,10 @@ import java.util.Date
     val visible=state.rows.filteredIncidents(status,severity,target,query)
     if(state.synced && visible.isEmpty()) Text(stringResource(R.string.inc_empty),color=Muted)
     visible.forEach { row ->
-        Panel(Modifier.clickable { open(row.id) },if(row.severity=="critical") Red else Violet) {
+        Section(Modifier.clickable { open(row.id) }.heightIn(min=48.dp)) {
+            IncidentMarker(row)
             Text(row.summary.ifBlank { row.alert },style=Title)
-            Text(row.server+" · "+row.severityLabel()+" · "+row.statusLabel(),color=Muted)
+            Text(row.server,color=Muted,style=TechnicalLabel)
             Text(DateFormat.getDateTimeInstance().format(Date(row.start))+" · "+duration(row),color=Muted)
             if(row.acknowledgedAt!=null) Text(stringResource(R.string.inc_acknowledged),color=Accent)
         }
@@ -111,11 +135,16 @@ import java.util.Date
     val clock=DateFormat.getDateTimeInstance()
     val pending=state.ackId==row.id && state.ackPending
     IncidentStatus(state)
-    Panel(tint=if(row.severity=="critical") Red else Violet) {
-        Text(row.alert,style=Title)
-        Text(row.summary)
-        if(row.description.isNotBlank()) Text(row.description,color=Muted)
-        Text(row.severityLabel()+" · "+row.statusLabel(),color=Accent)
+    Section {
+        IncidentMarker(row)
+        Text(row.alert,style=DashboardHeading)
+        Text(row.server,style=TechnicalLabel,color=Muted)
+        if(row.summary!=row.alert) Text(row.summary)
+        if(row.description.isNotBlank()) {
+            var expanded by remember(row.id) { mutableStateOf(false) }
+            TextButton({expanded=!expanded}) { Text(stringResource(R.string.ux_technical)) }
+            if(expanded) Text(row.description,color=Muted)
+        }
         Text(stringResource(R.string.inc_started,clock.format(Date(row.start))))
         row.end?.let { Text(stringResource(R.string.inc_ended,clock.format(Date(it)))) }
         Text(duration(row),color=Muted)
@@ -127,11 +156,14 @@ import java.util.Date
             TextButton(onClick=metrics) { Text(stringResource(R.string.ux_view_metrics)) }
         }
         if(row.acknowledgedAt==null && !(state.ackId==row.id && state.ackSuccess)) {
-            TextButton(onClick={if(savedCredential) ack(null) else dialog=true},enabled=!pending && !state.error) {
+            OutlinedButton(onClick={if(savedCredential) ack(null) else dialog=true},enabled=!pending && !state.error,
+                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
                 Text(stringResource(if(pending) R.string.inc_pending else R.string.inc_ack))
             }
         }
-        TextButton(onClick=diagnose) { Text(stringResource(R.string.diagnosis_run)) }
+        Button(onClick=diagnose,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+            Text(stringResource(R.string.diagnosis_run))
+        }
     }
     if(dialog) AlertDialog(
         onDismissRequest={dialog=false;token=""},

@@ -1,7 +1,11 @@
 package dev.pulse.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -24,7 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.unit.sp
 import java.text.DateFormat
 import java.util.Date
 
@@ -40,7 +44,8 @@ import java.util.Date
     }
 }
 
-@Composable internal fun DashboardEditor(profile:UxProfile,nodes:List<Node>,dismiss:()->Unit,save:(List<Widget>,Preset,(Boolean)->Unit)->Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun DashboardEditor(profile:UxProfile,state:PulseState,incidents:IncidentState,dismiss:()->Unit,save:(List<Widget>,Preset,(Boolean)->Unit)->Unit) {
     var draft by remember { mutableStateOf(profile.widgets) }
     var preset by remember { mutableStateOf(profile.preset) }
     var editing by remember { mutableStateOf<String?>(null) }
@@ -50,10 +55,25 @@ import java.util.Date
     fun move(id:String,to:Int) { val next=draft.moveWidget(id,to);if(next!=draft) change(next) }
     val moveLatest by rememberUpdatedState<(String,Int)->Unit>(::move)
     val draftLatest by rememberUpdatedState(draft)
-    Dialog(onDismissRequest={if(!saving) dismiss()}) {
-        Surface(shape=CardShape) {
-            Column(Modifier.fillMaxWidth().heightIn(max=620.dp).padding(12.dp),verticalArrangement=Arrangement.spacedBy(Gap)) {
-                Text(stringResource(R.string.ux_customize),style=Title)
+    var preview by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler { if (!saving) dismiss() }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PulseMark()
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.ux_customize),style=MaterialTheme.typography.titleLarge)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!preview,{preview=false},{Text(stringResource(R.string.dashboard_layout))})
+                    FilterChip(preview,{preview=true},{Text(stringResource(R.string.ux_preview))})
+                }
+                if (preview) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        PersonalizedDashboard(profile.copy(widgets=draft),state,incidents,null,{},{},{},{_,_,_->},{})
+                    }
+                } else {
                 val labels=Preset.entries.associateWith { stringResource(it.title) }
                 Choice(stringResource(R.string.ux_presets),preset,Preset.entries,{labels.getValue(it)}) {
                     preset=it;if(it!=Preset.Custom) draft=it.widgets()
@@ -66,7 +86,7 @@ import java.util.Date
                 if(draft.isEmpty()) Text(stringResource(R.string.ux_empty_layout),color=Muted)
                 LazyColumn(Modifier.weight(1f,fill=false),verticalArrangement=Arrangement.spacedBy(Gap)) {
                     itemsIndexed(draft,key={_,widget->widget.id}) { index,widget ->
-                        Panel {
+                        DashboardCard {
                             val handle=stringResource(R.string.ux_drag)
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.DragHandle,handle,Modifier.size(44.dp).pointerInput(widget.id) {
@@ -80,16 +100,19 @@ import java.util.Date
                                             if(event.pressed) {
                                                 distance+=event.position.y-event.previousPosition.y
                                                 event.consume()
-                                                if(kotlin.math.abs(distance)>=threshold) {
-                                                    val from=draftLatest.indexOfFirst { it.id==widget.id }
-                                                    moveLatest(widget.id,from+if(distance>0) 1 else -1)
-                                                    distance=0f
-                                                }
                                             }
                                         } while(event.pressed)
+                                        if (kotlin.math.abs(distance)>=threshold) {
+                                            val from=draftLatest.indexOfFirst { it.id==widget.id }
+                                            moveLatest(widget.id,from+if(distance>0) 1 else -1)
+                                        }
                                     }
                                 }.padding(9.dp))
-                                Text(types.getValue(widget.type),Modifier.weight(1f),style=Title)
+                                Column(Modifier.weight(1f)) {
+                                    Text(types.getValue(widget.type),style=MaterialTheme.typography.titleSmall)
+                                    Text(stringResource(if (widget.large) R.string.ux_large else R.string.ux_small),
+                                        style=MaterialTheme.typography.bodySmall,color=Muted)
+                                }
                                 IconButton({editing=widget.id}) { Icon(Icons.Outlined.Edit,stringResource(R.string.ux_edit)) }
                                 IconButton({change(draft.filterNot { it.id==widget.id })}) { Icon(Icons.Outlined.Delete,stringResource(R.string.ux_remove)) }
                             }
@@ -100,6 +123,7 @@ import java.util.Date
                         }
                     }
                 }
+                }
                 if(error) Text(stringResource(R.string.ux_error_save),color=Red)
                 Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()) {
                     TextButton(dismiss,enabled=!saving) { Text(stringResource(R.string.cancel)) }
@@ -109,21 +133,21 @@ import java.util.Date
                     },enabled=!saving) { Text(stringResource(R.string.ux_save)) }
                 }
             }
-        }
     }
     draft.firstOrNull { it.id==editing }?.let { widget ->
-        WidgetSettings(widget,nodes,{editing=null}) { edited ->
+        WidgetSettings(widget,state.nodes,{editing=null}) { edited ->
             change(draft.map { if(it.id==edited.id) edited else it })
             editing=null
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun WidgetSettings(original:Widget,nodes:List<Node>,close:()->Unit,save:(Widget)->Unit) {
     var edit by remember(original) { mutableStateOf(original) }
     AlertDialog(onDismissRequest=close,title={Text(stringResource(original.type.title))},
         text={
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 val small=stringResource(R.string.ux_small)
                 val large=stringResource(R.string.ux_large)
                 Choice(stringResource(R.string.ux_width),edit.large,listOf(false,true),{if(it) large else small}) {edit=edit.copy(large=it)}
@@ -138,13 +162,54 @@ import java.util.Date
                     Choice(stringResource(R.string.ux_server),edit.server,(listOf(null,edit.server)+nodes.map { it.name }).distinct(),
                         {it ?: server}) {edit=edit.copy(server=it)}
                     val styles=WidgetStyle.options(edit.metric()).associateWith { stringResource(it.title) }
-                    Choice(stringResource(R.string.ux_visualization),edit.style,styles.keys.toList(),{styles[it] ?: ""}) {edit=edit.copy(style=it)}
+                    Text(stringResource(R.string.ux_visualization),style=MaterialTheme.typography.titleSmall)
+                    WidgetFormatPreview(edit.style)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        styles.forEach { (style, label) ->
+                            FilterChip(edit.style==style,{edit=edit.copy(style=style)},{Text(label)},leadingIcon={
+                                Icon(when(style) {
+                                    WidgetStyle.Gauge -> Icons.Outlined.LinearScale
+                                    WidgetStyle.Sparkline, WidgetStyle.Series -> Icons.Outlined.ShowChart
+                                    WidgetStyle.Timeline -> Icons.Outlined.Timeline
+                                    else -> Icons.Outlined.Numbers
+                                },null,Modifier.size(16.dp))
+                            })
+                        }
+                    }
                     val periods=WidgetPeriod.entries.associateWith { stringResource(it.title) }
                     Choice(stringResource(R.string.ux_period),edit.period,WidgetPeriod.entries,periods::getValue) {edit=edit.copy(period=it)}
                 }
             }
         },confirmButton={TextButton({save(edit)}) {Text(stringResource(R.string.ux_save))}},
         dismissButton={TextButton(close) {Text(stringResource(R.string.cancel))}})
+}
+
+@Composable private fun WidgetFormatPreview(style:WidgetStyle) {
+    val color=Accent
+    val grid=Edge
+    Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+        val baseline=size.height*.72f
+        when(style) {
+            WidgetStyle.Gauge,WidgetStyle.Timeline -> {
+                drawLine(grid,Offset(0f,baseline),Offset(size.width,baseline),5.dp.toPx())
+                drawLine(color,Offset(0f,baseline),Offset(size.width*.62f,baseline),5.dp.toPx())
+            }
+            WidgetStyle.Series,WidgetStyle.Sparkline,WidgetStyle.Network -> {
+                val path=Path().apply {
+                    moveTo(0f,baseline)
+                    lineTo(size.width*.25f,size.height*.45f)
+                    lineTo(size.width*.5f,size.height*.6f)
+                    lineTo(size.width*.75f,size.height*.22f)
+                    lineTo(size.width,size.height*.32f)
+                }
+                drawPath(path,color,style=Stroke(2.dp.toPx()))
+            }
+            else -> {
+                drawLine(color,Offset(0f,size.height*.35f),Offset(size.width*.36f,size.height*.35f),6.dp.toPx())
+                drawLine(grid,Offset(0f,baseline),Offset(size.width*.24f,baseline),3.dp.toPx())
+            }
+        }
+    }
 }
 
 @Composable internal fun PersonalizedDashboard(profile:UxProfile,state:PulseState,incidents:IncidentState,diagnosis:Map.Entry<String,DiagnosisDto>?,
@@ -193,47 +258,29 @@ import java.util.Date
         return
     }
     when(widget.type) {
-        WidgetType.Overview,WidgetType.Servers -> Panel(Modifier.clickable(onClick=openServers)) {
-            val nodes=state.nodes
-            Text(stringResource(widget.type.title),style=Title)
-            val labels=listOf(R.string.servers,R.string.available,R.string.down,R.string.unknown)
-            val counts=listOf(nodes.size,nodes.count { it.status==ServerStatus.UP },
-                nodes.count { it.status==ServerStatus.DOWN },nodes.count { it.status==ServerStatus.UNKNOWN })
-            BoxWithConstraints {
-                val perRow=if(maxWidth<285.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale>1.3f) 2 else 4
-                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    labels.indices.chunked(perRow).forEach { row ->
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            row.forEach { index ->
-                                Column(Modifier.weight(1f)) {
-                                    Text(if(state.snapshot.updated==null) "—" else counts[index].toString(),style=Title)
-                                    Text(stringResource(labels[index]),style=MaterialTheme.typography.labelSmall,color=Muted)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        WidgetType.Overview,WidgetType.Servers -> PulseHealthSummary(state,incidents,widget.type.title,openServers)
+        WidgetType.Recent -> DashboardInfoRow(R.string.incidents,openIncidents) {
+            IncidentStatus(incidents)
+            if (incidents.synced) Text(stringResource(R.string.inc_active_count,incidents.rows.count { it.status=="active" }),
+                color=Muted,style=MaterialTheme.typography.bodySmall)
         }
-        WidgetType.Recent -> IncidentDashboard(incidents,openIncidents)
-        WidgetType.Active,WidgetType.Critical -> Panel(Modifier.clickable(onClick=openIncidents)) {
+        WidgetType.Active,WidgetType.Critical -> DashboardCard(Modifier.clickable(onClick=openIncidents)) {
             Text(stringResource(widget.type.title),style=Title)
             val count=incidents.rows.count { it.status=="active" && (widget.type!=WidgetType.Critical || it.severity=="critical") }
             if(incidents.synced) {
-                Text(count.toString(),style=Title)
+                Text(count.toString(),style=MetricNumber,color=if(widget.type==WidgetType.Critical && count>0) Red else Ink)
                 Text(stringResource(R.string.ux_known_incidents),color=Muted)
                 Text(stringResource(if(incidents.complete) R.string.ux_complete_history else R.string.ux_partial_history),color=Muted)
                 SnapshotFreshness(incidents.updated.takeIf {it>0},incidents.stale)
             } else Text(stringResource(R.string.ux_no_samples),color=Muted)
         }
-        WidgetType.Favorites -> Panel(Modifier.clickable(onClick=openServers)) {
+        WidgetType.Favorites -> DashboardCard(Modifier.clickable(onClick=openServers)) {
             Text(stringResource(R.string.ux_favorites),style=Title)
             val names=state.nodes.filter { profile.servers[it.name]?.favorite==true }
                 .map { profile.servers[it.name]?.alias?.takeIf(String::isNotBlank) ?: it.name }
             Text(names.joinToString().ifEmpty { "—" },color=Muted)
         }
-        WidgetType.Diagnosis -> Panel(Modifier.clickable { openAi(diagnosis?.key) },tint=Lilac) {
-            Text(stringResource(R.string.ux_latest_diagnosis),style=Title)
+        WidgetType.Diagnosis -> DashboardInfoRow(R.string.dashboard_ai_insights,{ openAi(diagnosis?.key) }) {
             if(diagnosis==null) Text(stringResource(R.string.diagnosis_pick),color=Muted)
             else {
                 val result=diagnosis.value
@@ -252,31 +299,48 @@ import java.util.Date
 @Composable private fun MetricWidget(widget:Widget,metric:Metric,node:Node?,hour:Boolean,updated:Long?,stale:Boolean,window:(Boolean)->Unit,open:()->Unit) {
     val analysis=remember(node?.history,hour,metric) { MetricAnalysis(metric,node?.history.orEmpty(),hour) }
     val current=analysis.points.lastOrNull()?.value?.takeUnless { stale || node?.status!=ServerStatus.UP && metric!=Metric.AVAILABILITY }
-    val unit=Units(metric,analysis.maximum ?: 1.0)
+    val configuration=androidx.compose.ui.platform.LocalConfiguration.current
+    val unit=Units(metric,analysis.maximum ?: 1.0,configuration.locales[0],fractionDigits=1)
+    val color=when(metric) {
+        Metric.DISK -> if (current!=null && current>=90) Red else if (current!=null && current>=75) Warning else MetricAccent(metric)
+        else -> MetricAccent(metric)
+    }
+    val source=node?.name ?: widget.server
     if(widget.style==WidgetStyle.Series) {
-        Text(node?.let { stringResource(R.string.data_scope,it.name) } ?: (widget.server ?: "—"),
-            style=MaterialTheme.typography.labelSmall,color=Muted)
-        SnapshotFreshness(updated,stale,hour)
         MetricPlot(analysis,hour,if(widget.period==WidgetPeriod.Dashboard) window else { _ -> },false,
-            showWindow=widget.period==WidgetPeriod.Dashboard,fullscreen=open)
+            showWindow=widget.period==WidgetPeriod.Dashboard,fullscreen=open,plotColor=color,leadValue=unit.format(current))
+        MetricContext(source,updated,stale,hour)
         return
     }
-    Panel(Modifier.clickable(enabled=node!=null,onClick=open)) {
-        Text(stringResource(metric.title),style=Title)
-        Text(node?.name ?: (widget.server ?: "—"),color=Muted,style=MaterialTheme.typography.labelSmall)
-        SnapshotFreshness(updated,stale,hour)
-        Text(unit.format(current),style=MaterialTheme.typography.headlineSmall)
+    val body: @Composable ColumnScope.() -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(when(metric) {
+                Metric.CPU -> Icons.Outlined.Memory
+                Metric.RAM -> Icons.Outlined.DeveloperBoard
+                Metric.DISK -> Icons.Outlined.Storage
+                Metric.NETWORK -> Icons.Outlined.SwapVert
+                Metric.UPTIME -> Icons.Outlined.Schedule
+                Metric.AVAILABILITY -> Icons.Outlined.Timeline
+            },null,Modifier.size(17.dp),tint=color)
+            Spacer(Modifier.width(5.dp))
+            Text(stringResource(metric.title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (node != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(15.dp), tint = Muted)
+        }
+        Text(unit.format(current), style = if(widget.large) MetricNumber else MetricNumber.copy(fontSize=28.sp,lineHeight=34.sp))
         when(widget.style) {
             WidgetStyle.Gauge -> {
                 val track=Edge
-                val color=when { (current ?: 0.0)>=90-> Red; (current ?: 0.0)>=75-> Warning; else-> Accent }
-                Canvas(Modifier.fillMaxWidth().height(42.dp)) {
-                    val diameter=minOf(size.width-10.dp.toPx(),size.height*1.8f).coerceAtLeast(1f)
-                    val arc=Size(diameter,diameter)
-                    val point=Offset((size.width-diameter)/2,4.dp.toPx())
-                    val stroke=Stroke(5.dp.toPx(),cap=StrokeCap.Round)
-                    drawArc(track,180f,180f,false,point,arc,style=stroke)
-                    if(current!=null) drawArc(color,180f,(current*1.8).toFloat(),false,point,arc,style=stroke)
+                Canvas(Modifier.fillMaxWidth().height(if(metric==Metric.DISK) 13.dp else 7.dp)) {
+                    val y = size.height / 2
+                    val inset = 2.dp.toPx()
+                    val length = (size.width - 2 * inset).coerceAtLeast(0f)
+                    val start = Offset(inset, y)
+                    val width = (if(metric==Metric.DISK) 8 else 3).dp.toPx()
+                    drawLine(track, start, Offset(inset + length, y), width, StrokeCap.Butt)
+                    if (current != null && current > 0) drawLine(
+                        color, start, Offset(inset + length * (current / 100).toFloat().coerceIn(0f, 1f), y),
+                        width, StrokeCap.Butt,
+                    )
                 }
             }
             WidgetStyle.Stat -> if(current!=null && metric!=Metric.AVAILABILITY && metric!=Metric.UPTIME) {
@@ -300,8 +364,8 @@ import java.util.Date
                 }
                 Text(coverage,color=Muted)
             }
-            WidgetStyle.Sparkline -> {
-                val line=Accent
+            WidgetStyle.Sparkline, WidgetStyle.Network -> {
+                val line=color
                 Canvas(Modifier.fillMaxWidth().height(32.dp)) {
                     fun point(p:Measurement)=Offset((analysis.fraction(p.time)*size.width).toFloat(),
                         (size.height*(1-p.value!!/analysis.ceiling)).toFloat())
@@ -315,5 +379,41 @@ import java.util.Date
             }
             else -> Unit
         }
+        MetricContext(source,updated,stale,hour)
+    }
+    val action=Modifier.fillMaxWidth().clickable(enabled=node!=null,onClick=open)
+    if(widget.large) DashboardCard(action,content=body)
+    else Column(action.padding(vertical=5.dp,horizontal=3.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+        HorizontalDivider(color=Edge)
+        body()
+    }
+}
+
+@Composable private fun MetricContext(source:String?, updated:Long?, stale:Boolean, hour:Boolean) {
+    var expanded by remember { mutableStateOf(false) }
+    val context=stringResource(R.string.dashboard_widget_details)
+    Row(verticalAlignment=Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(source ?: "—",color=Muted,style=TechnicalLabel)
+            SnapshotFreshness(updated,stale,hour,compactTime=true,showTime=expanded || stale)
+        }
+        IconButton(onClick={expanded=!expanded}) {
+            Icon(if(expanded) Icons.Outlined.ExpandLess else Icons.Outlined.Info,context,Modifier.size(16.dp),tint=Muted)
+        }
+    }
+}
+
+@Composable private fun DashboardInfoRow(title:Int,open:()->Unit,content:@Composable ColumnScope.()->Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick=open).padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        HorizontalDivider(color=Edge)
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            if (title==R.string.dashboard_ai_insights) {
+                Icon(Icons.Outlined.AutoAwesome,null,Modifier.size(19.dp),tint=Accent)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(stringResource(title),Modifier.weight(1f),style=Title)
+            Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp),tint=Muted)
+        }
+        content()
     }
 }

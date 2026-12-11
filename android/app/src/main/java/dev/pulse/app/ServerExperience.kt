@@ -7,6 +7,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,8 +53,9 @@ internal fun filterServers(nodes:List<Node>,profile:UxProfile,incidentState:Inci
     }.sortedWith(ordering)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ServerList(state:PulseState, profile:UxProfile, incidents:IncidentState,
-    save:((UxProfile)->UxProfile,(Boolean)->Unit)->Unit,startWithFavorites:Boolean=false,open:(String)->Unit) {
+    save:((UxProfile)->UxProfile,(Boolean)->Unit)->Unit,filter:(ServerStatus?)->Unit,startWithFavorites:Boolean=false,open:(String)->Unit) {
     var group by remember { mutableStateOf<String?>(null) }
     var favorites by remember(startWithFavorites) { mutableStateOf(startWithFavorites) }
     var order by remember { mutableStateOf(ServerOrder.Name) }
@@ -60,26 +65,39 @@ internal fun filterServers(nodes:List<Node>,profile:UxProfile,incidentState:Inci
     fun change(transform:(UxProfile)->UxProfile) { save(transform){failed=!it} }
     val all=stringResource(R.string.ux_all_groups)
     val labels=ServerOrder.entries.associateWith { stringResource(it.title) }
-    Row(verticalAlignment=Alignment.CenterVertically) {
+    var filters by remember { mutableStateOf(false) }
+    val activeFilters=state.filter!=null || group!=null || order!=ServerOrder.Name
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         FilterChip(favorites,{favorites=!favorites},{Text(stringResource(R.string.ux_favorites))})
-        Spacer(Modifier.width(8.dp))
-        TextButton({manage=true}) {Text(stringResource(R.string.ux_groups))}
-        val display=stringResource(if(profile.detailedServers) R.string.ux_detailed else R.string.ux_compact)
-        TextButton({change { it.copy(detailedServers=!it.detailedServers) }}) { Text(display) }
+        FilterChip(activeFilters,{filters=true},{Text(stringResource(R.string.polish_server_filters))},
+            leadingIcon={Icon(Icons.Outlined.Tune,null,Modifier.size(17.dp))},modifier=Modifier.heightIn(min=48.dp))
     }
-    Choice(stringResource(R.string.ux_groups),group,listOf<String?>(null)+profile.groups.map { it.id },{id->
-        profile.groups.firstOrNull { it.id==id }?.title ?: all
-    }) {group=it}
-    Choice(stringResource(R.string.ux_sort),order,ServerOrder.entries,labels::getValue) {order=it}
+    if(filters) ModalBottomSheet(onDismissRequest={filters=false},containerColor=MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=18.dp).padding(bottom=18.dp)) {
+            Text(stringResource(R.string.polish_server_filters),style=Title)
+            val statuses=(listOf(null)+ServerStatus.entries).associateWith { stringResource(it?.label ?: R.string.all_status) }
+            Choice(stringResource(R.string.ux_status),state.filter,statuses.keys.toList(),statuses::getValue,filter)
+            Choice(stringResource(R.string.ux_groups),group,listOf<String?>(null)+profile.groups.map { it.id },{id->
+                profile.groups.firstOrNull { it.id==id }?.title ?: all
+            }) {group=it}
+            Choice(stringResource(R.string.ux_sort),order,ServerOrder.entries,labels::getValue) {order=it}
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text(stringResource(R.string.ux_detailed),Modifier.weight(1f))
+                Switch(profile.detailedServers,{detailed->change { it.copy(detailedServers=detailed) }})
+            }
+            TextButton({filters=false;manage=true}) { Text(stringResource(R.string.ux_groups)) }
+            Button({filters=false},Modifier.align(Alignment.End)) { Text(stringResource(android.R.string.ok)) }
+        }
+    }
     if(failed) Text(stringResource(R.string.ux_error_save),color=Red)
     val list=filterServers(state.nodes,profile,incidents,state.query,state.filter,group,favorites,order,state.stale)
     if(list.isEmpty()) Text(stringResource(R.string.no_matches),color=Muted)
     list.forEach { node ->
         val data=profile.servers[node.name] ?: ServerMetadata()
         val nodeGroup=profile.groups.firstOrNull { it.id==data.group }
-        Panel {
+        Section {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { open(node.name) }.padding(vertical=4.dp)) {
+                Column(Modifier.weight(1f).clickable { open(node.name) }.heightIn(min=48.dp).padding(vertical=4.dp)) {
                     Text(data.alias.ifBlank { node.name },style=Title)
                     if(data.alias.isNotBlank()) Text(node.name,color=Muted)
                     Text(stringResource(node.status.label),color=when(node.status) {
@@ -100,13 +118,15 @@ internal fun filterServers(nodes:List<Node>,profile:UxProfile,incidentState:Inci
                 }
             }
             if(profile.detailedServers) {
+                MiniHistory(node,Metric.CPU,state.hour)
                 val locale=LocalConfiguration.current.locales[0]
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     for(metric in listOf(Metric.CPU,Metric.RAM,Metric.DISK,Metric.UPTIME)) {
                         val value=node.history.lastOrNull()?.let(metric.read)?.takeIf { !state.stale && node.status==ServerStatus.UP }
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(metric.title),style=MaterialTheme.typography.labelSmall,color=Muted)
-                            Text(Units(metric,value ?: 0.0,locale).format(value),style=MaterialTheme.typography.bodySmall)
+                            Text(Units(metric,value ?: 0.0,locale,fractionDigits=1).format(value),
+                                style=MaterialTheme.typography.titleSmall.copy(fontWeight=FontWeight.SemiBold,fontFeatureSettings="tnum"))
                         }
                     }
                 }
@@ -117,6 +137,7 @@ internal fun filterServers(nodes:List<Node>,profile:UxProfile,incidentState:Inci
                 }
                 if(state.stale) Text(stringResource(R.string.stale),color=Muted)
             }
+            if(!profile.detailedServers) SnapshotFreshness(state.snapshot.updated,state.stale,state.hour,compactTime=true)
             TextButton({server=node.name}) { Text(stringResource(R.string.ux_edit_server)) }
         }
     }

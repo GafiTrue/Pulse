@@ -255,4 +255,18 @@
     <string name="ux_at_analysis">Incident at analysis time</string>
     <string name="ux_current_incident">Latest known incident state</string>
     <string name="ux_incident_unavailable">Current state unavailable in the incident cache</string>
+    <string name="dashboard_health_ok">All servers available</string>
+    <string name="dashboard_health_degraded">Server unavailable</string>
+    <string name="dashboard_health_unknown">Server status uncertain</string>
+    <string name="dashboard_unavailable">No servers reachable</string>
+    <string name="dashboard_available_servers">Servers available</string>
+    <string name="dashboard_incidents_stale">Incident feed may be stale</string>
+    <string name="dashboard_widget_details">Widget details</string>
+    <string name="dashboard_ai_insights">AI Insights</string>
+    <string name="dashboard_layout">Layout</string>
+    <string name="ux_preview">Preview</string>
+    <string name="identity_about">About</string>
+    <string name="identity_last_known">Last known infrastructure state</string>
+    <string name="polish_server_filters">Filters and sort</string>
+    <string name="polish_report_title">Incident diagnosis report</string>
 </resources>
