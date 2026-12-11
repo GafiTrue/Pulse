@@ -1,0 +1,20 @@
+flowchart LR
+subgraph Android
+S["ServerEntity · window + id"]
+M["MetricEntity · window + id + stamp"]
+Y["SyncEntity · window"]
+I["IncidentRow · id"]
+T["IncidentSync · key"]
+D["DiagnosisRow · id"]
+P["ProfileRow · id"]
+end
+subgraph SQLite backend
+R["registry.sqlite · registered"]
+N["incidents.sqlite · incidents"]
+Q["incidents.sqlite · diagnostic"]
+B["incidents.sqlite · diagnostic_budget"]
+end
+S -. logical key .-> M
+S -. window .-> Y
+I -. snapshot .-> T
+N -. incident identifier .-> Q

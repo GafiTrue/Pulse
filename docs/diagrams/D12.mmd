@@ -1,0 +1,10 @@
+flowchart LR
+C[Checkout] --> T[Тесты и сканеры]
+T --> U[Unsigned build и сравнение]
+U --> V[Manifest и SHA-256]
+V --> D[Одноразовая подпись CI]
+D --> S[Release Smoke]
+V --> E[Protected signing main]
+E --> F[Проверка fingerprint]
+F --> A[Артефакт постоянного выпуска]
+S --> R[Доказательства CI]

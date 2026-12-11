@@ -1,0 +1,10 @@
+flowchart LR
+A[Auth middleware] --> R[Routes и schemas]
+R --> P[Prometheus client]
+R --> I[Incident service]
+R --> C[Context Builder]
+I --> S[SQLite repositories]
+C --> P
+C --> V[Provider и validation]
+V --> S
+V --> G[GigaChat / OpenAI-compatible]

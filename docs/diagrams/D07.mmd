@@ -1,0 +1,15 @@
+sequenceDiagram
+participant A as Android
+participant F as FastAPI
+participant S as SQLite
+participant P as Prometheus
+participant G as GigaChat
+A->>F: POST с ролью Diagnostics
+F->>S: Резерв попытки и квоты
+F->>P: Собрать исторические признаки
+F->>G: OAuth при необходимости
+F->>G: Схема и ограниченный контекст
+G-->>F: Коды и evidence IDs
+F->>F: Валидация допустимых ссылок
+F->>S: Сохранить успешный результат
+F-->>A: Гипотезы и покрытие
