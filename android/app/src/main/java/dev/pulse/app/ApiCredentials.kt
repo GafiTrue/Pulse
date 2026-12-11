@@ -40,6 +40,7 @@ internal class ApiCredentials(context:Context, origin:String, slot:String="api")
     @Synchronized fun save(value:String?) {
         if(value==null) {
             check(prefs.edit().remove(id).commit())
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
             return
         }
         require(value.length in 32..512 && value.all { it.code in 33..126 })

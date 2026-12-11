@@ -2,8 +2,13 @@ package dev.pulse.app
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -20,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
 
-@Composable internal fun MetricDetails(node:Node,hour:Boolean,window:(Boolean)->Unit,active:Metric,select:(Metric)->Unit) {
+@Composable internal fun MetricDetails(node:Node,hour:Boolean,window:(Boolean)->Unit,active:Metric,fullscreen:(()->Unit)?=null,select:(Metric)->Unit) {
 
     val analysis=remember(node.history,active,hour){MetricAnalysis(active,node.history,hour)}
     val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
@@ -43,7 +48,7 @@ import java.util.Date
             }
         }
     }
-    MetricPlot(analysis,hour,window,true)
+    MetricPlot(analysis,hour,window,true,fullscreen=fullscreen)
     val units=Units(active,analysis.maximum ?: 0.0,locale)
     val clock=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.MEDIUM)
     Panel {
@@ -61,30 +66,45 @@ import java.util.Date
     }
 }
 
-@Composable internal fun MetricPlot(a:MetricAnalysis,hour:Boolean,window:(Boolean)->Unit,details:Boolean) {
+@Composable internal fun MetricPlot(a:MetricAnalysis,hour:Boolean,window:(Boolean)->Unit,details:Boolean,
+    showWindow:Boolean=true,fullscreen:(()->Unit)?=null,expanded:Boolean=false) {
     val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val units=remember(a,locale){Units(a.metric,a.maximum ?: 0.0,locale)}
     val clock=DateFormat.getTimeInstance(DateFormat.MEDIUM)
     val grid=Edge
     var picked by remember(a) { mutableStateOf<Measurement?>(null) }
+    var viewport by remember(a.metric,hour) { mutableStateOf(ChartViewport()) }
+    val configuration=androidx.compose.ui.platform.LocalConfiguration.current
+    val compact=expanded && configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val height=when {
+        compact -> (configuration.screenHeightDp-200).coerceIn(94,230).dp
+        expanded -> 245.dp
+        details -> 126.dp
+        else -> 94.dp
+    }
     var menu by remember { mutableStateOf(false) }
-    val title=stringResource(if(!details) R.string.cpu else a.metric.title)
+    val title=stringResource(if(!details && a.metric==Metric.CPU) R.string.cpu else a.metric.title)
     val previous=stringResource(R.string.previous_point)
     val next=stringResource(R.string.next_point)
     Panel {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(title,Modifier.weight(1f),style=Title)
-            Box {
+            if(showWindow) Box {
                 TextButton({menu=true}) { Text(stringResource(if(hour) R.string.window60 else R.string.window15)+" ▾") }
                 DropdownMenu(menu,{menu=false}) {
                     listOf(false,true).forEach { h -> DropdownMenuItem(text={Text(stringResource(if(h) R.string.window60 else R.string.window15))},onClick={menu=false;window(h)}) }
                 }
             }
+            if(compact) TextButton({viewport=ChartViewport();picked=null}) { Text(stringResource(R.string.ux_reset_zoom)) }
+            if(fullscreen!=null) IconButton(fullscreen) {
+                Icon(Icons.Outlined.OpenInFull,stringResource(R.string.ux_metric_chart))
+            }
         }
+        if(expanded && !compact) TextButton({viewport=ChartViewport();picked=null}) { Text(stringResource(R.string.ux_reset_zoom)) }
         if(a.count==0) Text(stringResource(R.string.no_data),color=Muted)
         else {
             Row {
-                Column(Modifier.height(if(details) 126.dp else 94.dp),verticalArrangement=Arrangement.SpaceBetween) {
+                Column(Modifier.height(height),verticalArrangement=Arrangement.SpaceBetween) {
                     Text(units.format(a.ceiling),style=MaterialTheme.typography.labelSmall,color=Muted)
                     if(a.metric!=Metric.AVAILABILITY) {
                         val mid=units.format(a.ceiling/2)
@@ -93,7 +113,16 @@ import java.util.Date
                     Text(units.format(0.0),style=MaterialTheme.typography.labelSmall,color=Muted)
                 }
                 Spacer(Modifier.width(6.dp))
-                val gesture=if(!details) Modifier else Modifier.pointerInput(a) {
+                val gesture=if(expanded) Modifier.pointerInput(a) {
+                    detectTapGestures { tap ->
+                        picked=a.nearest(viewport.at(tap.x/size.width.coerceAtLeast(1)))
+                    }
+                }.pointerInput(a) {
+                    detectTransformGestures { centroid,pan,zoom,_ ->
+                        val width=size.width.coerceAtLeast(1)
+                        viewport=viewport.transform(centroid.x/width,pan.x/width,zoom)
+                    }
+                } else if(!details) Modifier else Modifier.pointerInput(a) {
                     awaitEachGesture {
                         val down=awaitFirstDown()
                         fun choose(x:Float) { picked=a.nearest(x.toDouble()/size.width.coerceAtLeast(1)) }
@@ -111,7 +140,7 @@ import java.util.Date
                         } while(point.pressed)
                     }
                 }
-                Canvas(Modifier.weight(1f).height(if(details) 126.dp else 94.dp).then(gesture).semantics {
+                Canvas(Modifier.weight(1f).height(height).then(gesture).semantics {
                     contentDescription=title
                     stateDescription=picked?.let { clock.format(Date(it.time))+" "+units.format(it.value) } ?: units.format(a.latest?.value)
                     if(details) customActions=listOf(-1 to previous,1 to next).map { (step,name) ->
@@ -119,14 +148,15 @@ import java.util.Date
                             val candidate=a.adjacent(picked,step)
                             val changed=candidate!=picked
                             picked=candidate
+                            if(expanded && candidate!=null) viewport=viewport.show(a.fraction(candidate.time))
                             changed
                         }
                     }
                 }) {
                     for(i in 0..4) drawLine(grid,Offset(0f,size.height*i/4),Offset(size.width,size.height*i/4))
-                    fun x(p:Measurement)=(a.fraction(p.time)*size.width).toFloat()
+                    fun x(p:Measurement)=(viewport.position(a.fraction(p.time))*size.width).toFloat()
                     fun y(p:Measurement)=((1-p.value!!/a.ceiling)*size.height).toFloat().coerceIn(1f,size.height-1f)
-                    a.segments.forEach { run ->
+                    clipRect { a.segments.forEach { run ->
                         val first=run.first()
                         if(run.size==1) drawCircle(Violet,3.dp.toPx(),Offset(x(first),y(first)))
                         else {
@@ -145,11 +175,12 @@ import java.util.Date
                         }
                     }
                     picked?.let { drawLine(Lilac,Offset(x(it),0f),Offset(x(it),size.height),2.dp.toPx()) }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                Text(clock.format(Date(a.start)),style=MaterialTheme.typography.labelSmall,color=Muted)
-                Text(clock.format(Date(a.end)),style=MaterialTheme.typography.labelSmall,color=Muted)
+                Text(clock.format(Date(a.start+(viewport.at(0f)*a.duration).toLong())),style=MaterialTheme.typography.labelSmall,color=Muted)
+                Text(clock.format(Date(a.start+(viewport.at(1f)*a.duration).toLong())),style=MaterialTheme.typography.labelSmall,color=Muted)
             }
             picked?.let { Text(stringResource(R.string.selected_point,clock.format(Date(it.time)),units.format(it.value)),color=Accent) }
         }
